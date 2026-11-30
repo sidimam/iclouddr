@@ -69,6 +69,13 @@ che il container viene ricreato. Il chown scendeva in tutti i mount (foto, docum
 file: il watcher di Immich li rimetteva in coda tutti come nuovi (il 12/11/2026 130.000 lavori falliti con «duplicate key»).
 Dalla 0.2.11 `pim-entrypoint.sh` assegna prima solo la cartella `/icloud` a `PUID:PGID`, non ricorsivo.
 
+## Orologio (dal 30/11/2026)
+
+Il container non ha un orologio suo: usa quello di Unraid, che dal 30/11/2026 si sincronizza con i server NTP di Apple
+(`time.apple.com`, `time.euro.apple.com`). Conta per la sessione Apple (cookie e 2FA hanno scadenze precise). iCloud Control
+controlla lo scarto di ogni container iclouddr da `time.apple.com` nella scheda «iPhone» → Orologio. Nessuna variabile da
+impostare qui.
+
 ## Variabili
 
 | Variabile | Default | Effetto |
