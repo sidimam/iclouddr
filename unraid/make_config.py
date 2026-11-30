@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Configurazione UNICA dei container iclouddr di casa: genera config.yaml con le stesse impostazioni per tutti.
+"""Configurazione unica dei container iclouddr: genera config.yaml con le stesse impostazioni per tutti.
 
-Uso: make_config.py <container> <Persona> <apple_id> [--home] [--famiglia SharedSync-…]
-Le uniche differenze ammesse sono i dati condivisi, scaricati da una sola persona per non averne più copie:
-  --home      scarica anche la cartella «Home» di iCloud Drive (gli altri la saltano)
-  --famiglia  scarica anche la libreria foto condivisa (id SharedSync-…) nella cartella «famiglia»
-Il container monta /icloud/drive, /icloud/photos/personale/all (e /icloud/photos/famiglia/all con --famiglia).
+Uso: make_config.py <container> <Persona> <apple_id> [--ignore CARTELLA]… [--shared-library SharedSync-… [--shared-dest NOME]]
+  --ignore          cartella di iCloud Drive da non scaricare (ripetibile), per esempio una cartella condivisa che scarica già
+                    un'altra persona, o una cartella che hai già sul NAS
+  --shared-library  scarica anche una libreria foto condivisa (id SharedSync-…), nella cartella --shared-dest (predefinita
+                    «condivisa»): basta che la scarichi una sola persona, gli altri ne avrebbero una copia in più
+  --famiglia ID     come --shared-library ID --shared-dest famiglia (compatibilità con le versioni fino alla 0.2.13)
+Il container monta /icloud/drive, /icloud/photos/personale/all (e /icloud/photos/<shared-dest>/all con la libreria condivisa).
+Lo stesso testo è in iCloud Control (gui/iclouddr_config.py), che lo usa per le persone nuove; dalla 0.2.14 lo usa anche
+l'avvio del container se manca /config/config.yaml e c'è la variabile APPLE_ID.
 """
 import sys
 
-def make(container, person, apple_id, home=False, famiglia=""):
-    # Documents/Claude: dall'8/11/2026 la cartella di lavoro del Mac di Simone sta in Documenti, che il nuovo Mac sincronizza
-    # con iCloud; è già sul Mac e sul NAS (programs/Claude), riscaricarla da iCloud allungava i giri di ore.
-    # Home è la cartella condivisa di famiglia: la scarica una sola persona (evita copie da 22 GB).
-    ignore = '  ignore:\n    - "Documents/Claude"\n' + ('' if home else '    - "Home"\n')
-    libs = "      - PrimarySync\n" + (f"      - {famiglia}\n" if famiglia else "")
-    fam_dest = "    SharedLibrary: famiglia\n" if famiglia else ""
+
+def make(container, person, apple_id, ignore=(), shared_library="", shared_dest="condivisa"):
+    ign = [x for x in (ignore or ()) if x]
+    ignore_txt = ("  ignore:\n" + "".join(f'    - "{x}"\n' for x in ign)) if ign else ""
+    libs = "      - PrimarySync\n" + (f"      - {shared_library}\n" if shared_library else "")
+    shared_txt = f"    SharedLibrary: {shared_dest}\n" if shared_library else ""
     return f'''# {container} — iCloud di {person} (sidimam/iclouddr: mandarons/icloud-drive + modulo PIM). Generato da make_config.py:
 # configurazione identica per tutti, tranne i dati condivisi scaricati da una sola persona.
 app:
@@ -37,7 +40,7 @@ drive:
   remove_obsolete: false
   sync_interval: 1800
   request_timeout: 60
-{ignore}photos:
+{ignore_txt}photos:
   destination: "photos"
   sync_interval: 3600
   remove_obsolete: false
@@ -47,7 +50,7 @@ drive:
   filename_format: simple
   library_destinations:
     PrimarySync: personale
-{fam_dest}  filters:
+{shared_txt}  filters:
     libraries:
 {libs}    file_sizes:
       - "original"
@@ -55,9 +58,20 @@ drive:
       - "original_alt"
 '''
 
+
+def main(argv):
+    pos, ignore, shared, dest = [], [], "", "condivisa"
+    it = iter(argv)
+    for a in it:
+        if a == "--ignore": ignore.append(next(it, ""))
+        elif a == "--shared-library": shared = next(it, "")
+        elif a == "--shared-dest": dest = next(it, "") or dest
+        elif a == "--famiglia": shared, dest = next(it, ""), "famiglia"
+        elif a.startswith("--"): raise SystemExit(f"opzione sconosciuta: {a}\n\n{__doc__}")
+        else: pos.append(a)
+    if len(pos) != 3: raise SystemExit(__doc__)
+    sys.stdout.write(make(pos[0], pos[1], pos[2], ignore, shared, dest))
+
+
 if __name__ == "__main__":
-    a = sys.argv[1:]
-    home = "--home" in a
-    fam = a[a.index("--famiglia") + 1] if "--famiglia" in a else ""
-    pos = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] != "--famiglia")]
-    sys.stdout.write(make(pos[0], pos[1], pos[2], home, fam))
+    main(sys.argv[1:])

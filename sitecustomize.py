@@ -1,6 +1,6 @@
 # iclouddr di casa: attesa massima predefinita per ogni richiesta HTTP di iclouddr (mandarons/icloud-drive, icloudpy).
 # Senza, una connessione che Apple chiude a metà (CLOSE_WAIT) lascia il giro di iCloud Drive appeso per ore: succedeva
-# a Sofia, con 8.571 cartelle da elencare. Con l'attesa massima la richiesta fallisce, iclouddr registra «Sync failed and
+# a un account con 8.571 cartelle da elencare. Con l'attesa massima la richiesta fallisce, iclouddr registra «Sync failed and
 # will be retried» e riparte al giro successivo. Le richieste che indicano già un timeout (download dei file) non cambiano.
 # ICLOUDDR_HTTP_TIMEOUT="connessione,lettura" in secondi (default 30,120); vuoto o "0" lo spegne.
 import os
@@ -24,7 +24,7 @@ except Exception:   # non deve mai impedire l'avvio di iclouddr
     pass
 
 # 0.2.8: scadenza COMPLESSIVA per la risposta. Il timeout di lettura vale per ogni singola recv: se Apple manda dati a goccia
-# (~1 KB/s, visto a Sofia il 6/11/2026: 4+ minuti sulla stessa connessione, status line mai completa) non scatta mai.
+# (~1 KB/s, visto il 6/11/2026: 4+ minuti sulla stessa connessione, status line mai completa) non scatta mai.
 # Se l'intestazione della risposta non arriva entro ICLOUDDR_HTTP_DEADLINE secondi (default 300) la connessione viene chiusa:
 # la richiesta fallisce e iclouddr riprova. Vale solo per l'attesa dell'intestazione, non per lo scaricamento del contenuto.
 try:

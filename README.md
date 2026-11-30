@@ -1,6 +1,6 @@
 # iclouddr
 
-Immagine per i container iCloud di casa su Unraid: **[mandarons/icloud-drive](https://github.com/mandarons/icloud-docker)**
+Immagine per i container iCloud su Unraid, uno per persona: **[mandarons/icloud-drive](https://github.com/mandarons/icloud-docker)**
 (iCloud Drive e Foto, invariato) più un **modulo PIM** che copia sul NAS le **note** e i **promemoria** di iCloud. Posta,
 calendario e contatti arriveranno nello stesso modulo, con una password per app.
 
@@ -9,6 +9,25 @@ Tutto in sola lettura: niente viene mai scritto verso Apple. Il progetto complet
 
 Documentazione completa nella **[wiki](https://github.com/sidimam/iclouddr/wiki)**: architettura, installazione su Unraid,
 configurazione, dati prodotti, account collegati, aggiornamenti, risoluzione dei problemi e changelog.
+
+## Installazione da zero (0.2.14)
+
+Per chi parte da zero, con il proprio Apple ID e le proprie cartelle:
+
+1. **Il modo più semplice:** installa [iCloud Control](https://github.com/sidimam/icloud-control) dal suo template e segui
+   la procedura guidata: sceglie le cartelle, crea un container iclouddr per persona con quei percorsi, scrive
+   `config.yaml` e il template Unraid e fa il primo accesso Apple dal browser.
+2. **iclouddr da solo:** importa il template `unraid/my-iclouddr.xml` (Docker → Add Container → Template), rinomina il
+   container (`iclouddr-<nome>`), compila `APPLE_ID` e le cartelle, avvia. Al primo avvio, se manca `/config/config.yaml`,
+   il container lo genera con `make_config.py` (stessa configurazione di iCloud Control; `PERSONA` e `ICLOUD_IGNORE`
+   facoltative; senza il mount delle foto la sezione `photos` non c'è). Senza config e senza `APPLE_ID` scrive nel log cosa
+   manca e aspetta, invece di riavviarsi a ripetizione.
+3. **Primo accesso Apple dal terminale di Unraid:** `docker exec -it iclouddr-<nome> accesso-apple` → password dell'Apple
+   ID, `y` alla domanda sul portachiavi, codice a 6 cifre. Poi riavvia il container (o aspetta 10 minuti).
+
+`make_config.py` non ha cartelle di casa predefinite: `--ignore CARTELLA` (ripetibile) per saltare cartelle di iCloud Drive,
+`--shared-library SharedSync-… [--shared-dest NOME]` per la libreria foto condivisa, che basta scarichi una persona
+(`--famiglia ID` resta come sinonimo di `--shared-library ID --shared-dest famiglia`).
 
 ## Come funziona
 
@@ -22,7 +41,7 @@ configurazione, dati prodotti, account collegati, aggiornamenti, risoluzione dei
 
 ## Cosa produce
 
-Nella cartella montata su `/icloud/pim` (per Simone `/mnt/user/documents/Simone/iCloud`):
+Nella cartella montata su `/icloud/pim` (per esempio `/mnt/user/documents/Luca/iCloud`):
 
 | Percorso | Contenuto |
 |---|---|
@@ -48,7 +67,7 @@ Le versioni vecchie restano nella copia sul disco USB Elements, che non cancella
 `sitecustomize.py` (in `/usr/local/lib/python3.14/site-packages`) mette due limiti alle richieste HTTP di iclouddr, senza
 toccarne il codice: un timeout predefinito per connessione e singola lettura (`ICLOUDDR_HTTP_TIMEOUT`, `30,120`) e, dalla 0.2.8,
 una **scadenza complessiva per l'intestazione della risposta** (`ICLOUDDR_HTTP_DEADLINE`, 300 s): se Apple manda dati a goccia
-(~1 KB/s) il timeout di lettura non scatta mai e il giro di iCloud Drive restava appeso per ore (Sofia, 6/11/2026, visto con
+(~1 KB/s) il timeout di lettura non scatta mai e il giro di iCloud Drive restava appeso per ore (6/11/2026, visto con
 uno stack dump: `get_node_data` → `ssl.read`). Allo scadere la connessione viene chiusa, la richiesta fallisce e iclouddr riprova.
 Lo scaricamento del contenuto dei file non ha scadenza.
 
@@ -80,6 +99,9 @@ impostare qui.
 
 | Variabile | Default | Effetto |
 |---|---|---|
+| `APPLE_ID` | | Dalla 0.2.14: se manca `/config/config.yaml`, lo genera per questo Apple ID |
+| `PERSONA` | l'Apple ID | Nome nell'intestazione del `config.yaml` generato |
+| `ICLOUD_IGNORE` | | Cartelle di iCloud Drive da saltare nel `config.yaml` generato, separate da virgola |
 | `PIM_ENABLED` | `1` | `0` spegne il modulo: resta l'iclouddr originale |
 | `ICLOUDDR_ELENCO` | `1` | `0` non scrive l'elenco di cosa c'è su iCloud (0.2.9) |
 | `ICLOUDDR_ELENCO_DIR` | `/config` | Dove scrivere l'elenco |
@@ -94,7 +116,7 @@ impostare qui.
 
 Il workflow «Nuove versioni di iclouddr» controlla ogni lunedì Docker Hub. Se c'è una versione nuova, prova a costruire
 l'immagine sopra di essa e apre una issue con l'esito; niente si aggiorna da solo. Per aggiornare: cambiare `BASE` nel
-`Dockerfile`, pubblicare un tag `vX.Y.Z`, installarlo su `iclouddr-sdimambro`, controllare un giro di Drive, Foto e PIM nei
+`Dockerfile`, pubblicare un tag `vX.Y.Z`, installarlo su un container di prova o su uno solo, controllare un giro di Drive, Foto e PIM nei
 log, poi sugli altri container. Per tornare indietro basta rimettere il tag precedente: i dati non si toccano.
 
 ## Licenza
@@ -110,7 +132,7 @@ I contatti di un account Gmail arrivano dal CardDAV di Google (`https://www.goog
 
 Dalla 0.2.13 la posta copia solo le cartelle che il server ha **adesso** (elenco IMAP letto a ogni giro, una riga `Patterns`
 per cartella). Una cartella spostata o cancellata su iCloud resta sul NAS così com'era, come archivio, e non blocca più il giro:
-prima mbsync si fermava a ogni giro con «far side box … cannot be opened anymore» (Simone, dal 24/11/2026, dopo aver spostato
-«Viaggi/2027/Non confermato» sotto «Malesia»). Ogni servizio di un account ha anche il suo errore (`errors` in
+prima mbsync si fermava a ogni giro con «far side box … cannot be opened anymore» (visto dal 24/11/2026, dopo aver spostato
+una sottocartella sotto un'altra). Ogni servizio di un account ha anche il suo errore (`errors` in
 `pim-status.json`): un errore della posta non ferma più calendario e contatti.
 

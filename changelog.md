@@ -5,6 +5,27 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-11-30
+- **0.2.14: installabile da zero da chiunque** (richiesta di Simone: «se qualcuno vuole implementare la mia soluzione
+  icloud-control + iclouddr deve avere la possibilità di farlo con le sue credenziali, certificati, tunnel… i containers
+  devono essere anche pronti per fare un primo avvio»).
+  - `unraid/make_config.py` senza cartelle di casa: niente più `Documents/Claude` e `Home` fissi. Opzioni nuove
+    `--ignore` (ripetibile), `--shared-library`, `--shared-dest`; `--famiglia ID` resta come sinonimo. Con `--ignore
+    Documents/Claude` il file è identico a quello generato prima con `--home` (provato con un diff). La stessa copia è in
+    iCloud Control (`gui/iclouddr_config.py`).
+  - `pim-entrypoint.sh`: primo avvio senza `config.yaml`. Con `APPLE_ID` (più `PERSONA`, `ICLOUD_IGNORE`) genera il file
+    con `make_config.py` (copiato in `/opt/iclouddr`), senza la sezione `photos` se le foto non sono montate. Senza,
+    scrive nel log cosa manca e aspetta. Senza sessione Apple dice come fare il primo accesso.
+  - Nuovo comando `accesso-apple` (`/usr/local/bin`) per il primo accesso dal terminale (`docker exec -it … accesso-apple`).
+  - Nuovo template Unraid vuoto `unraid/my-iclouddr.xml`. Nomi della famiglia tolti dai commenti di `sitecustomize.py`,
+    `pim/pim.py`, `pim/accounts_sync.py`. README e wiki (Installation on Unraid, Configuration, Changelog) aggiornati.
+  - **Prove** su Unraid, in container di prova poi tolti (immagine costruita lì da questo clone, Apple ID finti, cartelle
+    dentro un appdata di prova): senza `APPLE_ID` il container aspetta senza riavvii (RestartCount 0) e riparte appena
+    compare `config.yaml`; con `APPLE_ID` e `ICLOUD_IGNORE="Cartella uno, Due"` il file ha le due cartelle in `ignore` e
+    niente `photos`; `accesso-apple` senza terminale risponde con l'istruzione giusta; creato da iCloud Control (procedura
+    guidata) il container parte con i mount scelti e scrive «nessuna sessione Apple». Produzione non toccata (i
+    container di casa restano sulla 0.2.13).
+  - File: `Dockerfile`, `pim-entrypoint.sh`, `accesso-apple.sh`, `unraid/make_config.py`, `unraid/my-iclouddr.xml`,
+    `README.md`, `sitecustomize.py`, `pim/pim.py`, `pim/accounts_sync.py`.
 - **Orologio da Apple** (richiesta: «icloud-control e iclouddr devono essere sincronizzati ntp di apple»). Solo documentazione: i container usano l'orologio di Unraid, che ora si sincronizza con `time.apple.com` e `time.euro.apple.com` (RepoCasa `6779032`). Verificato da iCloud Control (prova della 3.34.0): scarto da time.apple.com 0,4–3 ms, i quattro container iclouddr allineati all'orologio del NAS. Immagine invariata. File: `README.md`.
 
 ## 2026-11-27

@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>iclouddr-persona</Name>
+  <Repository>ghcr.io/sidimam/iclouddr:latest</Repository>
+  <Registry>https://github.com/sidimam/iclouddr/pkgs/container/iclouddr</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/sidimam/iclouddr</Support>
+  <Project>https://github.com/sidimam/iclouddr</Project>
+  <Overview>iclouddr: scarica sul NAS, in sola lettura, iCloud Drive e foto di un Apple ID (mandarons/icloud-drive) più note, promemoria e, con gli account collegati, posta, calendari e contatti. Un container per persona. Il modo più semplice è crearlo da iCloud Control; con questo template: rinomina il container, compila Apple ID e cartelle, avvia, poi dal terminale di Unraid «docker exec -it NOME accesso-apple» per il primo accesso (password e codice a 6 cifre).</Overview>
+  <Category>Backup: Cloud:</Category>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/sidimam/iclouddr/main/unraid/my-iclouddr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/sidimam/icloud-control/main/assets/icloud-drive.png</Icon>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Apple ID" Target="APPLE_ID" Default="" Mode="" Description="L'e-mail dell'Apple ID. Al primo avvio genera /config/config.yaml (se manca)." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Persona" Target="PERSONA" Default="" Mode="" Description="Nome della persona, solo per l'intestazione di config.yaml." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Cartelle di iCloud Drive da saltare" Target="ICLOUD_IGNORE" Default="" Mode="" Description="Separate da virgola, per esempio una cartella condivisa che scarica già un'altra persona." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/iclouddr-persona" Mode="rw" Description="config.yaml, sessione Apple, portachiavi, log." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/iclouddr-persona</Config>
+  <Config Name="iCloud Drive" Target="/icloud/drive" Default="/mnt/user/documents/Persona/iCloud/iCloud Drive" Mode="rw" Description="Destinazione dei file di iCloud Drive." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/documents/Persona/iCloud/iCloud Drive</Config>
+  <Config Name="Note, promemoria (PIM)" Target="/icloud/pim" Default="/mnt/user/documents/Persona/iCloud" Mode="rw" Description="Note/ (HTML) e Promemoria/ (JSON e testo)." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/documents/Persona/iCloud</Config>
+  <Config Name="Cartella della persona (account collegati)" Target="/icloud/persona" Default="/mnt/user/documents/Persona" Mode="rw" Description="Posta, calendari e contatti degli account collegati, una sottocartella per account (si configurano da iCloud Control)." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/documents/Persona</Config>
+  <Config Name="Foto personali" Target="/icloud/photos/personale/all" Default="/mnt/user/photos/Persona/iCloud/Personale" Mode="rw" Description="Libreria personale, cartelle anno/mese. Togli questo percorso per non scaricare le foto." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/photos/Persona/iCloud/Personale</Config>
+  <Config Name="Config file" Target="ENV_CONFIG_FILE_PATH" Default="/config/config.yaml" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">/config/config.yaml</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="PIM attivo" Target="PIM_ENABLED" Default="1" Mode="" Description="0 = solo iCloud Drive e foto" Type="Variable" Display="advanced" Required="false" Mask="false">1</Config>
+</Container>

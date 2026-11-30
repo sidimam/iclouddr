@@ -67,7 +67,7 @@ def _mutf7(s):
 def _imap_folders(host, port, user, pw):
     """Cartelle che il server ha ADESSO, con «/» come separatore (come le vede mbsync). None se l'elenco non riesce.
     0.2.13: mbsync con Patterns * prende anche le cartelle che esistono solo nella copia locale; se una cartella viene
-    spostata o cancellata su iCloud (Simone, 24/11/2026: «Viaggi/2027/Non confermato» spostata sotto «Malesia»), con
+    spostata o cancellata su iCloud (24/11/2026: una sottocartella spostata sotto un'altra), con
     Remove None mbsync si ferma con «far side box … cannot be opened anymore» a ogni giro e la posta non si aggiorna più.
     Con l'elenco esplicito delle cartelle del server la vecchia copia locale resta com'è (archivio) e il giro continua."""
     m = imaplib.IMAP4_SSL(host, port, timeout=60)

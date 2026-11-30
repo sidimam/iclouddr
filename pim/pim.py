@@ -10,7 +10,7 @@ Gira dentro il container iclouddr accanto al programma originale (mandarons/iclo
 - Stato dell'ultimo giro in /config/pim-status.json (lo legge iCloud Control).
 - Account (dalla 0.2): posta, calendario e contatti di iCloud, Gmail, Outlook o altro IMAP, da /config/pim-accounts.json
   (lo scrive iCloud Control), ognuno in <persona>/<etichetta>/ — vedi accounts_sync.py. Serve il mount /icloud/persona
-  (la cartella della persona, es. /mnt/user/documents/Simone).
+  (la cartella della persona, es. /mnt/user/documents/Luca).
 Variabili: PIM_DEST (default /icloud/pim), PIM_INTERVAL (note e promemoria, default 86400 s = 24 ore dalla 0.2.10), PIM_MAIL_INTERVAL (900),
 PIM_DAV_INTERVAL (calendari, 3600), PIM_CONTACTS_INTERVAL (contatti, 86400, dalla 0.2.10), PIM_ONCE=1 per un solo giro. Il file /config/pim-run-now fa ripartire subito tutto.
 """
@@ -223,7 +223,7 @@ def run_account(acc, what):
     rec["running"] = {"what": sorted(what), "since": time.time()}; rec.pop("error", None)
     st.setdefault("accounts", {})[acc["id"]] = rec; save_status(st)
     # 0.2.13: ogni servizio ha il suo errore («errors»: {"mail": "…"}): prima un errore della posta fermava anche calendario e
-    # contatti dello stesso giro (Simone, 24-27/11/2026: contatti fermi 3 giorni per una cartella di posta spostata).
+    # contatti dello stesso giro (24-27/11/2026: contatti fermi 3 giorni per una cartella di posta spostata).
     # «error» resta (tutti gli errori del giro uniti) per le versioni di iCloud Control che non leggono «errors».
     errs = {k: v for k, v in (rec.get("errors") or {}).items()}
     def step(key, label, fn):
