@@ -18,6 +18,11 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     0.2.13 stop in 10.264 ms, exit 137; 0.2.15 stop in 272 ms, exit 143; in attesa di `config.yaml` 231 ms; `pkill` di
     `src/main.py` → il container esce (exit 143) invece di restare acceso col solo PIM.
   - File: `pim-entrypoint.sh`, `README.md`; wiki Changelog e Troubleshooting.
+  - **In produzione** alle 07:26: i quattro container di casa passano da 0.2.13 a 0.2.15 (template Unraid, backup in
+    `/boot/config/plugins/dockerMan/templates-backup-20261202`; comprende la 0.2.14, che senza `config.yaml` mancante non
+    cambia nulla). Processo 1 = `pim-entrypoint.sh` in tutti e quattro; stop reale di `iclouddr-sofdimambro` in 244 ms
+    (exit 143), poi ripartito; Drive e Foto ripartiti per tutti, solo gli errori già noti (`Passwords.kdbx` di mdimambro e
+    dmanieri). iCloud Control usa 0.2.15 per le persone nuove (`12a1632`). Immagine 0.2.15 da GHCR (tag `v0.2.15`, `01915af`).
 
 ## 2026-11-30
 - **0.2.14: installabile da zero da chiunque** (richiesta di Simone: «se qualcuno vuole implementare la mia soluzione
