@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-02
+- **0.2.16: il colore dei calendari.** Richiesta di Simone dal Raccoglitore di famiglia: «i colori dei calendari devono
+  seguire i colori che arrivano da apple». Le cartelle `Calendario/<calendario>/` avevano solo `displayname`: ora vdirsyncer
+  sincronizza anche il metadato `color` (CalDAV `calendar-color`) e scrive il file `color` (es. `#FF2968FF`). Solo per i
+  calendari: le rubriche CardDAV restano con `displayname`.
+  - **Prova** in `iclouddr-sdimambro` con il codice 0.2.15 modificato allo stesso modo, in una cartella e con uno stato di
+    vdirsyncer a parte (`/tmp/pimtest`, poi tolta): 5.615 eventi, sette calendari tutti con il colore (Famiglia `#FF2968FF`,
+    Lavoro `#63DA38FF`, Socrate `#1BADF8FF`, Ingegneria `#707070FF`…).
+  - File: `pim/accounts_sync.py`, `README.md` (commit `ff80791`, tag `v0.2.16`); questa voce e la wiki (Mail, calendars and
+    contacts; Changelog) nel commit successivo.
 - **0.2.15: il container si ferma subito.** Avviso di Appdata Backup alle 03:02: «'iclouddr-sofdimambro' did not stop, so
   it is not backed up!», poi il container è rimasto spento (Exited 137) fino alle 07:19, quando l'ho riavviato a mano. Causa,
   comune a tutti e quattro: l'avvio originale (`/app/init.sh`) restava processo 1 e lanciava python come figlio; un
