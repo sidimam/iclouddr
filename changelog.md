@@ -4,6 +4,21 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-02
+- **0.2.15: il container si ferma subito.** Avviso di Appdata Backup alle 03:02: «'iclouddr-sofdimambro' did not stop, so
+  it is not backed up!», poi il container è rimasto spento (Exited 137) fino alle 07:19, quando l'ho riavviato a mano. Causa,
+  comune a tutti e quattro: l'avvio originale (`/app/init.sh`) restava processo 1 e lanciava python come figlio; un
+  processo 1 senza gestore ignora SIGTERM, quindi ogni `docker stop` aspettava 10 s e poi SIGKILL (nel log del backup gli
+  altri tre «took 10 seconds»). Per Sofia lo stop è partito nello stesso secondo in cui ripartiva il giro delle foto e
+  nemmeno SIGKILL è bastato entro il tempo del plugin (68 s, «Server error»). Ora `pim-entrypoint.sh` resta processo 1:
+  lancia l'avvio originale come figlio, a SIGTERM/SIGINT gira il segnale a tutto il gruppo di processi e aspetta, e se
+  il programma termina da solo esce con il suo codice (la politica di riavvio resta valida). Nell'attesa di `config.yaml`
+  il `sleep 30` è in background, così anche lì l'arresto è immediato.
+  - **Prove** su Unraid con l'immagine costruita da questo clone e container di prova con Apple ID finto (poi tolti):
+    0.2.13 stop in 10.264 ms, exit 137; 0.2.15 stop in 272 ms, exit 143; in attesa di `config.yaml` 231 ms; `pkill` di
+    `src/main.py` → il container esce (exit 143) invece di restare acceso col solo PIM.
+  - File: `pim-entrypoint.sh`, `README.md`; wiki Changelog e Troubleshooting.
+
 ## 2026-11-30
 - **0.2.14: installabile da zero da chiunque** (richiesta di Simone: «se qualcuno vuole implementare la mia soluzione
   icloud-control + iclouddr deve avere la possibilità di farlo con le sue credenziali, certificati, tunnel… i containers

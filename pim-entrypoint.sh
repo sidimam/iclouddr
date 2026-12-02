@@ -3,6 +3,10 @@
 # il controllo, invariato, all'avvio originale di iclouddr. PIM_ENABLED=0 lo spegne del tutto.
 CONF="${ENV_CONFIG_FILE_PATH:-/config/config.yaml}"
 say(){ echo "$(date '+%Y-%m-%d %H:%M:%S') :: PRIMO AVVIO :: $*"; }
+# 0.2.15: questo script è il processo 1 del container. Un processo 1 senza gestore ignora SIGTERM: «docker stop» aspettava
+# sempre 10 s e poi uccideva tutto con SIGKILL (Appdata Backup, 2/12/2026: Sofia non si è fermata nemmeno così ed è
+# rimasta spenta fino al mattino). Qui l'arresto si fa subito; più sotto, durante il funzionamento, si gira a tutti.
+trap 'exit 143' TERM INT
 
 # 0.2.14: primo avvio senza config.yaml. Con APPLE_ID la configurazione si genera da sola (make_config.py, la stessa di
 # iCloud Control); senza, il container spiega cosa manca e aspetta, invece di riavviarsi in continuazione.
@@ -26,7 +30,7 @@ if [ ! -f "$CONF" ]; then
     say "  2) a mano: imposta la variabile APPLE_ID (e PERSONA, ICLOUD_IGNORE) e riavvia, oppure genera il file con"
     say "     python3 /opt/iclouddr/make_config.py <container> <Persona> <apple_id> > $CONF"
     say "aspetto: controllo ogni 30 secondi"
-    while [ ! -f "$CONF" ]; do sleep 30; done
+    while [ ! -f "$CONF" ]; do sleep 30 & wait $!; done   # «& wait»: il segnale di arresto non aspetta la fine di sleep
     say "trovato $CONF, parto"
   fi
 fi
@@ -52,4 +56,13 @@ fi
 # cambiava il ctime di ~190.000 file e il watcher di Immich li rimetteva tutti in coda come nuovi. Qui si sistema solo
 # la cartella, non ricorsivo: il controllo dell'avvio originale passa e i file restano come sono.
 mkdir -p /icloud && chown "${PUID:-911}:${PGID:-911}" /icloud
-exec "$@"
+# 0.2.15: prima qui c'era «exec "$@"», ma l'avvio originale finisce in /app/init.sh, una shell che resta processo 1 e lancia
+# python come figlio: SIGTERM non arrivava a nessuno. Ora l'avvio originale gira come figlio; all'arresto (o se termina da
+# solo) il segnale va a tutto il gruppo di processi (iCloud Drive/Foto e PIM), si aspetta che escano e si esce con il suo
+# codice, così la politica di riavvio del container funziona come prima.
+"$@" &
+APP=$!
+trap 'trap - TERM INT; kill -TERM 0 2>/dev/null' TERM INT
+wait "$APP"; RC=$?
+trap - TERM INT; kill -TERM 0 2>/dev/null; wait
+exit $RC

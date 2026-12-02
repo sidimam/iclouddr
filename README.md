@@ -124,6 +124,13 @@ log, poi sugli altri container. Per tornare indietro basta rimettere il tag prec
 Il modulo PIM e gli script di questo repository sono BSD-3-Clause come l'immagine di partenza
 (© 2021 Mandar Patil per mandarons/icloud-docker).
 
+## Arresto del container (0.2.15)
+
+Dalla 0.2.15 il container si ferma in meno di un secondo: il processo 1 (`pim-entrypoint.sh`) gira il segnale di arresto a
+iCloud Drive/Foto e al PIM e aspetta che escano (codice di uscita 143). Prima l'avvio originale lasciava come processo 1 una
+shell che ignorava SIGTERM: ogni `docker stop` aspettava 10 secondi e poi uccideva tutto (137), e il 2/12/2026 Appdata Backup
+non è riuscito a fermare il container di una persona, che è rimasto spento fino al mattino senza backup.
+
 ## Contatti Gmail (0.2.12)
 
 I contatti di un account Gmail arrivano dal CardDAV di Google (`https://www.googleapis.com/carddav/v1/principals/<email>/lists/`) con la stessa **password per app** usata per IMAP. Fino alla 0.2.11 un account Gmail con solo «Contatti» non copiava nulla e restava «in attesa». Un account senza indirizzo CardDAV (Outlook, IMAP generico) ora dà errore se ha «Contatti» attivo.
