@@ -197,6 +197,9 @@ def _vdir(acc, kind, url, dest, ext):
         os.makedirs(st, exist_ok=True)
         os.makedirs(dest, exist_ok=True)
         typ = "caldav" if kind == "cal" else "carddav"
+        # 0.2.16: per i calendari anche il colore che hanno in Apple (file «color» accanto a «displayname», es. #FF2968FF),
+        # letto dal Raccoglitore di famiglia per colorare il suo calendario; le rubriche CardDAV non hanno colore.
+        meta = '["displayname", "color"]' if kind == "cal" else '["displayname"]'
         cfg = os.path.join(tmp, "config")
         with open(cfg, "w") as f:
             f.write(f"""[general]
@@ -207,7 +210,7 @@ a = "remote"
 b = "local"
 collections = ["from a"]
 conflict_resolution = "a wins"
-metadata = ["displayname"]
+metadata = {meta}
 
 [storage remote]
 type = "{typ}"

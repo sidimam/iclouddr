@@ -124,6 +124,12 @@ log, poi sugli altri container. Per tornare indietro basta rimettere il tag prec
 Il modulo PIM e gli script di questo repository sono BSD-3-Clause come l'immagine di partenza
 (© 2021 Mandar Patil per mandarons/icloud-docker).
 
+## Colore dei calendari (0.2.16)
+
+Dalla 0.2.16 ogni cartella di `Calendario/<calendario>/` ha, accanto a `displayname`, il file `color` con il colore che il
+calendario ha in Apple (es. `#FF2968FF`, l'ultima coppia è la trasparenza). vdirsyncer lo copia con `metasync` a ogni giro.
+Lo usa il Raccoglitore di famiglia per colorare gli eventi come nell'app Calendario. Le rubriche dei contatti non hanno colore.
+
 ## Arresto del container (0.2.15)
 
 Dalla 0.2.15 il container si ferma in meno di un secondo: il processo 1 (`pim-entrypoint.sh`) gira il segnale di arresto a
