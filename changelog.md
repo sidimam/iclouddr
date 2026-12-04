@@ -5,6 +5,11 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-04
+- **0.2.17 in produzione** alle 21:27 sui quattro container di casa (template Unraid da 0.2.16 a 0.2.17, backup in
+  `/boot/config/plugins/dockerMan/templates-backup-20261204`; immagine da GHCR, tag `v0.2.17`, `738c9a1`). Il giro di note e
+  promemoria parte 2 minuti dopo l'avvio: liste esportate Simone 9 (4 con il colore), Daniela 1 (senza colore), Sofia 2
+  (2), Maria 1 (1); tutti i JSON hanno le chiavi `colore` e `colore_sistema`. Il Raccoglitore 0.2.64 le usa. Wiki: Output
+  files e Changelog (`d86b54a`).
 - **0.2.17: il colore delle liste di promemoria.** Richiesta dal Raccoglitore di famiglia (pagina Promemoria nello stile
   dell'app di Apple): le liste arrivavano tutte blu perché il JSON per lista aveva solo `lista`, `id`, `condivisa`,
   `promemoria`. pyicloud legge già il campo `Color` del record CloudKit della lista (`RemindersList.color`): è un JSON con
