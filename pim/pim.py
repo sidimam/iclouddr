@@ -6,7 +6,8 @@ Gira dentro il container iclouddr accanto al programma originale (mandarons/iclo
   riscrive mai i file di sessione di iclouddr (/config/session_data). Nessun secondo 2FA.
 - Note: CloudKit via pyicloud ≥ 2026.10 → <dest>/Note/<cartella>/<titolo>.html con le immagini e gli allegati accanto.
   Le note protette da password non si possono leggere e vengono solo elencate.
-- Promemoria: CloudKit via pyicloud → <dest>/Promemoria/<lista>.json (tutti i campi) e <lista>.md (da leggere).
+- Promemoria: CloudKit via pyicloud → <dest>/Promemoria/<lista>.json (tutti i campi, dalla 0.2.17 anche il colore della lista)
+  e <lista>.md (da leggere).
 - Stato dell'ultimo giro in /config/pim-status.json (lo legge iCloud Control).
 - Account (dalla 0.2): posta, calendario e contatti di iCloud, Gmail, Outlook o altro IMAP, da /config/pim-accounts.json
   (lo scrive iCloud Control), ognuno in <persona>/<etichetta>/ — vedi accounts_sync.py. Serve il mount /icloud/persona
@@ -146,6 +147,28 @@ def _fmt(ts):
         return str(ts)
 
 
+def list_color(raw):
+    """Il colore della lista di promemoria come lo dà Apple (campo Color del record CloudKit, 0.2.17): un JSON con
+    daHexString («#FF2968»), ckSymbolicColorName («yellow», «green»… oppure «custom») e i canali red/green/blue da 0 a 1.
+    Torna (esadecimale «#rrggbb» minuscolo, nome del colore di sistema o None); (None, None) per le liste senza colore."""
+    if not raw:
+        return None, None
+    try:
+        c = json.loads(raw) if isinstance(raw, str) else dict(raw)
+    except (TypeError, ValueError):
+        m = re.fullmatch(r"#?([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?", str(raw).strip())
+        return (f"#{m.group(1).lower()}", None) if m else (None, None)
+    hx = None
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?", str(c.get("daHexString") or "").strip())
+    if m:
+        hx = f"#{m.group(1).lower()}"
+    elif all(isinstance(c.get(k), (int, float)) for k in ("red", "green", "blue")):
+        hx = "#" + "".join(f"{max(0, min(255, round(c[k] * 255))):02x}" for k in ("red", "green", "blue"))
+    name = c.get("ckSymbolicColorName") or c.get("daSymbolicColorName")
+    name = str(name).lower() if name and str(name).lower() != "custom" else None
+    return hx, name
+
+
 def export_reminders(api, dest, shared=set()):
     out = os.path.join(dest, "Promemoria")
     os.makedirs(out, exist_ok=True)
@@ -168,7 +191,9 @@ def export_reminders(api, dest, shared=set()):
         total += len(rows)
         name = safe(title, "Lista")
         done.add(name)
-        write_atomic(os.path.join(out, name + ".json"), json.dumps({"lista": title, "id": l.id, "condivisa": l.id in shared, "promemoria": rows},
+        hx, sysname = list_color(getattr(l, "color", None))
+        write_atomic(os.path.join(out, name + ".json"), json.dumps({"lista": title, "id": l.id, "condivisa": l.id in shared,
+                                                                    "colore": hx, "colore_sistema": sysname, "promemoria": rows},
                                                                    ensure_ascii=False, indent=1))
         md = [f"# {title}", ""]
         for d in sorted(rows, key=lambda x: (bool(x.get("completed")), str(x.get("due_date") or ""))):

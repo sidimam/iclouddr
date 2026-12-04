@@ -47,7 +47,7 @@ Nella cartella montata su `/icloud/pim` (per esempio `/mnt/user/documents/Luca/i
 |---|---|
 | `Note/<cartella>/<titolo>.html` | Ogni nota come pagina HTML, con immagini e allegati in `_allegati/` accanto |
 | `Note/indice.json` | Elenco delle note, di quelle protette da password (non leggibili) e degli errori |
-| `Promemoria/<lista>.json` | Tutti i campi di ogni promemoria, con avvisi, tag e ripetizioni |
+| `Promemoria/<lista>.json` | Tutti i campi di ogni promemoria, con avvisi, tag e ripetizioni; in alto `lista`, `id`, `condivisa`, `colore`, `colore_sistema` |
 | `Promemoria/<lista>.md` | La stessa lista da leggere, con caselle e scadenze |
 
 **Elementi condivisi** (dalla 0.2.6): a ogni giro il PIM chiede ad Apple cosa è condiviso con altri e lo scrive in
@@ -129,6 +129,14 @@ Il modulo PIM e gli script di questo repository sono BSD-3-Clause come l'immagin
 Dalla 0.2.16 ogni cartella di `Calendario/<calendario>/` ha, accanto a `displayname`, il file `color` con il colore che il
 calendario ha in Apple (es. `#FF2968FF`, l'ultima coppia è la trasparenza). vdirsyncer lo copia con `metasync` a ogni giro.
 Lo usa il Raccoglitore di famiglia per colorare gli eventi come nell'app Calendario. Le rubriche dei contatti non hanno colore.
+
+## Colore delle liste di promemoria (0.2.17)
+
+Dalla 0.2.17 il JSON di ogni lista ha anche il colore che la lista ha nell'app Promemoria, letto dal campo `Color` del record
+CloudKit della lista: `colore` è l'esadecimale `#rrggbb` (da `daHexString`, o dai canali rosso/verde/blu se manca) e
+`colore_sistema` il nome del colore di sistema di Apple (`yellow`, `green`, `blue`…) oppure `null` per un colore
+personalizzato. Le liste a cui non è mai stato scelto un colore hanno `null` in tutti e due (nell'app sono blu). Lo usa il
+Raccoglitore di famiglia per mostrare ogni lista nel suo colore.
 
 ## Arresto del container (0.2.15)
 

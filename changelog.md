@@ -4,6 +4,18 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-04
+- **0.2.17: il colore delle liste di promemoria.** Richiesta dal Raccoglitore di famiglia (pagina Promemoria nello stile
+  dell'app di Apple): le liste arrivavano tutte blu perché il JSON per lista aveva solo `lista`, `id`, `condivisa`,
+  `promemoria`. pyicloud legge già il campo `Color` del record CloudKit della lista (`RemindersList.color`): è un JSON con
+  `daHexString` («#FF2968»), `ckSymbolicColorName` («yellow», «green»… o «custom») e i canali rosso/verde/blu. La nuova
+  `list_color()` ne ricava `colore` (`#rrggbb` minuscolo; dai canali se manca l'esadecimale) e `colore_sistema` (nome del
+  colore di sistema, `null` se personalizzato); le liste senza colore hanno `null` in tutti e due.
+  - **Prova** in `iclouddr-sdimambro` con il modulo nuovo in `/tmp/pimnew` e una cartella a parte (`/tmp/pimtest`, poi tolte):
+    9 liste, 1.321 promemoria, 4 liste con il colore (`#ffcc00` yellow, `#83d754` green, `#ff2968` e `#a2845e`
+    personalizzati), 5 senza; `list_color()` provata anche sul Mac con valori rotti e senza esadecimale.
+  - File: `pim/pim.py`, `README.md`.
+
 ## 2026-12-02
 - **0.2.16: il colore dei calendari.** Richiesta di Simone dal Raccoglitore di famiglia: «i colori dei calendari devono
   seguire i colori che arrivano da apple». Le cartelle `Calendario/<calendario>/` avevano solo `displayname`: ora vdirsyncer
