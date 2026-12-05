@@ -5,6 +5,12 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **0.3.1 in produzione, verificata (12:20).** Primi giri del Drive con la 0.3.1: Daniela 123 file e Maria 1.041 file con
+  `complete: true`, `n_errors` 4 e `incomplete_paths` = le 4 cartelle `Passwords/<persona>` condivise da Simone (solo quelle
+  restano «da verificare»). Il Drive di Sofia impiega 1,5–3 ore a giro (era così anche prima): il suo elenco 0.3.1 arriva al
+  giro in corso. Account di Sofia aggiunti alle 11:01: Gmail posta completa (1.321 file, 1.320 sul server), contatti Google
+  0; Outlook posta rifiutata da Microsoft (accetta solo XOAUTH2: OAuth non ancora supportato, come dice la (i) del modulo),
+  contatti senza CardDAV. Nessuna modifica al codice.
 - **0.3.1: un errore rende «da verificare» solo il suo percorso.** Primo giro della 0.3.0 in produzione (10:18): gli elenchi
   del Drive di Daniela e Maria (e Sofia) uscivano con `complete: false` a ogni giro per 4 errori 400 di Apple sulle cartelle
   `Passwords/{Daniela,Maria,Simone,Sofia}` della cartella `Passwords` condivisa da Simone (chi non è il proprietario non può
