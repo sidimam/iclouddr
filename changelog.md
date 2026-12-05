@@ -27,9 +27,13 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     due giri completi (13:32 e 13:37) con gli stessi numeri della 0.3.2: note 99, posta 3.216 (server 3.165, completo),
     calendari 5.167 (+2 nuovi), contatti 552, niente messo da parte, nessuna chiave `oauth`. Entrambi i giri chiusi con
     `PyiCloudConnectionException` (timeout di lettura di 60 s da `p120-ckdatabasews.icloud.com`) in `export_reminders`:
-    stesso errore e stesso punto per Maria sulla 0.3.2 (12:56 e giro forzato delle 13:44), Simone a posto. È un problema di
-    CloudKit sui promemoria di quei due account, non della 0.4.0 (codice dei promemoria invariato); `retry()` riprova solo
-    `TRY_AGAIN_LATER`, non i timeout: da valutare a parte.
+    stesso errore e stesso punto per Maria sulla 0.3.2 (12:56 e giro forzato delle 13:44), Simone a posto. Non viene dalla 0.4.0
+    (codice dei promemoria invariato) ma dalla **0.3.2**: pyicloud 2026.11.2 legge anche le liste condivise CON la persona (zone
+    condivise di CloudKit, `_reads._shared_lists`) e salta solo gli errori dell'API, non i timeout; Daniela, Maria e Sofia
+    partecipano alle liste condivise di Simone (proprietario, mai fallito). Dopo il passaggio di tutti e 4 alla 0.4.0 (13:51)
+    falliscono Daniela, Maria e Sofia. Sul NAS non si perde nulla (l'errore arriva prima di scrivere): i promemoria restano
+    all'ultimo giro riuscito. Correzione (0.4.1) proposta a Simone: lista per lista, liste condivise lette nella loro zona,
+    timeout ritentato, lista non letta lasciata com'è.
     Il collegamento vero con Microsoft e Google si prova dopo la registrazione delle app di Simone.
   - Il modulo di Google si chiama `google_api.py`: nel venv del PIM c'è il pacchetto `google` (protobuf, per pyicloud) e un
     `google.py` lo oscurava: note e promemoria fermi con «'google' is not a package» (la prima immagine di prova su Daniela si
