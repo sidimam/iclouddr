@@ -183,15 +183,59 @@ def list_color(raw):
     return hx, name
 
 
+RETRY_TIMEOUT_WAIT = 30   # secondi prima del secondo tentativo dopo un timeout (sostituibile nelle prove)
+
+
+def _is_timeout(e):
+    t = f"{type(e).__name__} {e} {getattr(e, '__cause__', '') or ''}"
+    return any(k in t for k in ("Timeout", "timed out", "Request failed to iCloud", "ConnectionError"))
+
+
+def _reminder_lists(r):
+    """Liste proprie e poi quelle condivise CON la persona (pyicloud ≥ 2026.11 le legge dalle zone condivise di CloudKit).
+    0.4.1: se l'elenco si interrompe per un timeout dopo aver letto qualche lista, si tengono quelle lette e si segna che
+    l'elenco è incompleto (le altre restano sul NAS come sono). Prima ogni timeout nelle zone condivise fermava tutto."""
+    got = []
+    try:
+        for l in r.lists():
+            got.append(l)
+        return got, True
+    except Exception as e:
+        if not got or not _is_timeout(e):
+            raise
+        log(f"promemoria: elenco delle liste interrotto ({type(e).__name__}) dopo {len(got)} liste: le altre restano come sono")
+        return got, False
+
+
+def _list_items(r, l):
+    """Promemoria di una lista, con un secondo tentativo dopo un timeout. Si passa la lista intera (non l'id): così una lista
+    condivisa si legge nella sua zona, senza rifare la ricerca di tutte le liste."""
+    for i in range(2):
+        try:
+            return retry(lambda: list(r.reminders(l)))
+        except Exception as e:
+            if i or not _is_timeout(e):
+                raise
+            time.sleep(RETRY_TIMEOUT_WAIT)
+
+
 def export_reminders(api, dest, shared=set()):
     out = os.path.join(dest, "Promemoria")
     os.makedirs(out, exist_ok=True)
     r = api.reminders
-    lists = retry(lambda: list(r.lists()))
-    total, done, fetched = 0, set(), []
+    lists, complete = retry(lambda: _reminder_lists(r))
+    total, done, fetched, failed = 0, set(), [], []
     for l in lists:
         title = getattr(l, "title", None) or getattr(l, "name", None) or l.id
-        items = retry(lambda: list(r.reminders(l.id)))
+        try:
+            items = _list_items(r, l)
+        except Exception as e:
+            if not _is_timeout(e):
+                raise
+            # 0.4.1: una lista che non risponde non ferma le altre; i suoi file restano com'erano
+            log(f"promemoria: lista «{title}» non letta ({type(e).__name__}): resta com'era")
+            failed.append(title)
+            continue
         rows = []
         for it in items:
             d = it.model_dump(mode="json") if hasattr(it, "model_dump") else dict(it)
@@ -205,8 +249,14 @@ def export_reminders(api, dest, shared=set()):
         fetched.append((l, title, rows))
     # 0.3.0: prima di riscrivere i JSON, i promemoria e le liste che non sono più su iCloud vanno in .cancellati-da-icloud
     import cancellati as C
+    if lists and not fetched:
+        raise RuntimeError(f"nessuna lista di promemoria letta ({len(failed)} non rispondono)")
     new_lists = {safe(t, "Lista"): {"id": l.id, "ids": {d.get("id") for d in rows if d.get("id")}} for l, t, rows in fetched}
-    gone = C.reminders_removed(out, new_lists, dest)
+    # liste da non toccare: quelle che non hanno risposto e, se l'elenco è incompleto, tutte quelle che non sono arrivate
+    skip = {safe(t, "Lista") for t in failed}
+    if not complete:
+        skip |= {os.path.splitext(f)[0] for f in os.listdir(out) if f.endswith(".json")} - set(new_lists)
+    gone = C.reminders_removed(out, new_lists, dest, skip=skip)
     for l, title, rows in fetched:
         total += len(rows)
         name = safe(title, "Lista")
@@ -225,10 +275,16 @@ def export_reminders(api, dest, shared=set()):
                 md.append("  " + str(d["desc"]).replace("\n", "\n  "))
         write_atomic(os.path.join(out, name + ".md"), "\n".join(md) + "\n")
     for f in os.listdir(out):   # resti di liste sparite che cancellati.py non ha potuto leggere (JSON rotto)
-        if os.path.splitext(f)[0] not in done and f.endswith((".json", ".md")):
+        if os.path.splitext(f)[0] not in done | skip and f.endswith((".json", ".md")):
             os.remove(os.path.join(out, f))
-    return {"liste": len(lists), "promemoria": total, "cancellati": gone,
-            "condivise": [getattr(l, "title", None) or l.id for l in lists if l.id in shared]}
+    res = {"liste": len(lists), "promemoria": total, "cancellati": gone,
+           "condivise": [getattr(l, "title", None) or l.id for l in lists if l.id in shared]}
+    if failed or not complete:
+        res["non_lette"] = failed
+        res["avviso"] = ("iCloud non ha risposto per " + (", ".join(f"«{t}»" for t in failed) if failed else "")
+                         + (" e " if failed and not complete else "") + ("una parte delle liste condivise" if not complete else "")
+                         + ": restano come all'ultimo giro riuscito")
+    return res
 
 
 def load_status():

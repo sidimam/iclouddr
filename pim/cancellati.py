@@ -138,10 +138,11 @@ def notes_removed(old_out, new_ids, base, now=None):
 
 
 # ---- promemoria ---------------------------------------------------------------------------------------------------
-def reminders_removed(out, new_lists, base, now=None):
+def reminders_removed(out, new_lists, base, now=None, skip=()):
     """new_lists: {nome file senza estensione: {"id": id lista, "ids": set(id promemoria)}} di questo giro.
     Confronta con i JSON già sul NAS: i promemoria spariti (non spostati in un'altra lista) e le liste sparite vanno
-    nel lotto. Va chiamata PRIMA di riscrivere i JSON. Torna il numero di elementi messi da parte."""
+    nel lotto. Va chiamata PRIMA di riscrivere i JSON. Torna il numero di elementi messi da parte.
+    skip (0.4.1): liste che questo giro non ha potuto leggere; restano come sono, con tutti i loro promemoria."""
     if not os.path.isdir(out):
         return 0
     olds = {}
@@ -156,6 +157,8 @@ def reminders_removed(out, new_lists, base, now=None):
     alive = set().union(*[v["ids"] for v in new_lists.values()]) if new_lists else set()
     lot = Lotto(base, "promemoria", now)
     for name, d in olds.items():
+        if name in skip:
+            continue
         jp = os.path.join(out, name + ".json")
         rel = os.path.relpath(jp, base)
         gone = [r for r in d.get("promemoria") or [] if r.get("id") and r["id"] not in alive]

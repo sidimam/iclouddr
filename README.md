@@ -173,6 +173,13 @@ CloudKit della lista: `colore` è l'esadecimale `#rrggbb` (da `daHexString`, o d
 personalizzato. Le liste a cui non è mai stato scelto un colore hanno `null` in tutti e due (nell'app sono blu). Lo usa il
 Raccoglitore di famiglia per mostrare ogni lista nel suo colore.
 
+## Promemoria lista per lista (0.4.1)
+
+Dalla 0.4.1 i promemoria si leggono lista per lista, ognuna nella sua zona di CloudKit (anche le liste condivise con la
+persona). Un timeout di iCloud su una lista si ritenta una volta dopo 30 secondi; se la lista non risponde ancora, i suoi
+file sul NAS restano come sono e `pim-status.json` lo dice in `promemoria.non_lette` e `promemoria.avviso`. Prima un solo timeout fermava l'intero giro dei promemoria (0.3.2–0.4.0, per chi partecipa a liste
+condivise).
+
 ## Arresto del container (0.2.15)
 
 Dalla 0.2.15 il container si ferma in meno di un secondo: il processo 1 (`pim-entrypoint.sh`) gira il segnale di arresto a

@@ -5,6 +5,21 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **0.4.1: promemoria di nuovo completi per Daniela, Maria e Sofia (ok di Simone).** Dalla 0.3.2 i loro giri si fermavano in
+  `export_reminders` con `PyiCloudConnectionException` (timeout di lettura da `p120-ckdatabasews.icloud.com`). Causa: pyicloud
+  2026.11.2 legge anche le liste condivise con la persona (zone condivise di CloudKit) e `reminders(id)` per ogni lista rifà la
+  scoperta di tutte le liste (`_list_route(discover=True)`): una richiesta lenta su una zona condivisa faceva fallire tutto.
+  Correzione in `pim/pim.py`: `_reminder_lists` tiene le liste già lette se il timeout arriva dopo la prima, `_list_items`
+  passa l'oggetto lista (va dritto alla sua zona) e ritenta una volta dopo 30 s (`RETRY_TIMEOUT_WAIT`); una lista che non
+  risponde finisce in `non_lette` e `avviso` di `pim-status.json` e i suoi file restano come sono (niente messi da parte),
+  come le liste già sul NAS non elencate in un elenco incompleto (`skip` in `pim/cancellati.py: reminders_removed`). Se ci
+  sono liste ma nessuna si legge, il giro si ferma con errore come prima.
+  File: `pim/pim.py`, `pim/cancellati.py`, `tests/test_promemoria.py` (nuovo), README, wiki (Changelog).
+  - **Prove**: `tests/test_promemoria.py`, 6 prove con pyicloud finto (lista passata come oggetto, timeout ritentato, lista
+    persa lasciata sul NAS con avviso, elenco interrotto dopo la prima lista, nessuna lista leggibile → errore, giro normale
+    invariato): tutte a posto sul Mac e nell'immagine (3/3 file). Immagine di prova su `iclouddr-dmanieri` dalle 14:15: note 99
+    alle 14:18, **promemoria 2 liste e 362 promemoria alle 14:22** (prima fallivano), posta 3.216, calendari 5.167, contatti
+    552, niente messo da parte.
 - **0.4.0: Outlook e Gmail con OAuth in sola lettura (passo 4 del piano, ok di Simone).** Richiesta di Simone: Outlook di
   Sofia rifiutato da Microsoft (solo XOAUTH2), Gmail senza password per le app, One Drive e OneNote in `<persona>/Outlook/One
   Drive/`, Google Drive per Gmail. Nuovi `pim/oauth.py` (token, rinnovo, refresh token ruotato in `pim-state/<id>/oauth.json`
