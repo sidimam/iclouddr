@@ -20,6 +20,10 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     invariato): tutte a posto sul Mac e nell'immagine (3/3 file). Immagine di prova su `iclouddr-dmanieri` dalle 14:15: note 99
     alle 14:18, **promemoria 2 liste e 362 promemoria alle 14:22** (prima fallivano), posta 3.216, calendari 5.167, contatti
     552, niente messo da parte.
+  - **In produzione** (`6df44e2`, tag v0.4.1, template dei 4 con backup `.bak-20261205-0.4.0`), primo giro 14:29–14:38 riuscito
+    per tutti: Simone 9 liste/1.321, Daniela 2/362, Maria 3/9, Sofia 4/26 promemoria. Per Maria e Sofia la lista condivisa
+    «Famiglia» (di Simone) non risponde nemmeno al secondo tentativo: finisce in `non_lette` e il resto si scrive. Nelle loro
+    cartelle non c'era mai stata; la copia completa è in quella di Simone (proprietario), aggiornata alle 14:33.
 - **0.4.0: Outlook e Gmail con OAuth in sola lettura (passo 4 del piano, ok di Simone).** Richiesta di Simone: Outlook di
   Sofia rifiutato da Microsoft (solo XOAUTH2), Gmail senza password per le app, One Drive e OneNote in `<persona>/Outlook/One
   Drive/`, Google Drive per Gmail. Nuovi `pim/oauth.py` (token, rinnovo, refresh token ruotato in `pim-state/<id>/oauth.json`
