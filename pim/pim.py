@@ -15,7 +15,8 @@ Gira dentro il container iclouddr accanto al programma originale (mandarons/iclo
   (lo scrive iCloud Control), ognuno in <persona>/<etichetta>/ — vedi accounts_sync.py. Serve il mount /icloud/persona
   (la cartella della persona, es. /mnt/user/documents/Luca).
 Variabili: PIM_DEST (default /icloud/pim), PIM_INTERVAL (note e promemoria, default 86400 s = 24 ore dalla 0.2.10), PIM_MAIL_INTERVAL (900),
-PIM_DAV_INTERVAL (calendari, 3600), PIM_CONTACTS_INTERVAL (contatti, 86400, dalla 0.2.10), PIM_ONCE=1 per un solo giro. Il file /config/pim-run-now fa ripartire subito tutto.
+PIM_DAV_INTERVAL (calendari, 3600), PIM_CONTACTS_INTERVAL (contatti, 86400, dalla 0.2.10), PIM_DRIVE_INTERVAL (One Drive, OneNote e
+Google Drive degli account OAuth, 3600, dalla 0.4.0), PIM_ONCE=1 per un solo giro. Il file /config/pim-run-now fa ripartire subito tutto.
 """
 import datetime, json, os, re, shutil, sys, tempfile, time, traceback
 
@@ -27,6 +28,7 @@ INTERVAL = int(os.environ.get("PIM_INTERVAL", "86400"))
 MAIL_INTERVAL = int(os.environ.get("PIM_MAIL_INTERVAL", "900"))
 DAV_INTERVAL = int(os.environ.get("PIM_DAV_INTERVAL", "3600"))   # calendari
 CARD_INTERVAL = int(os.environ.get("PIM_CONTACTS_INTERVAL", "86400"))   # contatti (0.2.10: separati dai calendari)
+DRIVE_INTERVAL = int(os.environ.get("PIM_DRIVE_INTERVAL", "3600"))   # 0.4.0: One Drive, OneNote, Google Drive (solo OAuth)
 PERSON = os.environ.get("PIM_PERSON", "/icloud/persona")
 RUN_NOW = os.environ.get("PIM_RUN_NOW", "/config/pim-run-now")
 
@@ -288,9 +290,14 @@ def run_account(acc, what):
             step("calendar", "calendario", lambda: A.sync_calendar(acc, base))
         if what & {"dav", "card"} and acc.get("contacts"):
             step("contacts", "contatti", lambda: A.sync_contacts(acc, base))
+        if "drive" in what and A.is_oauth(acc):
+            if acc.get("drive"):
+                step("drive", "drive", lambda: A.sync_drive(acc, base, log))
+            if acc.get("onenote") and acc["oauth"]["provider"] == "microsoft":
+                step("onenote", "OneNote", lambda: A.sync_onenote(acc, base, log))
         import cancellati as C
         rec["da_parte"] = C.pending(base)
-        for k in ("mail", "calendar", "contacts"):   # servizio spento nel frattempo: niente errore vecchio
+        for k in ("mail", "calendar", "contacts", "drive", "onenote"):   # servizio spento nel frattempo: niente errore vecchio
             if k in errs and not (acc.get(k) or (k == "calendar" and acc.get("ics"))):
                 errs.pop(k)
     except Exception as e:
@@ -298,6 +305,14 @@ def run_account(acc, what):
         log(f"{acc.get('label')}: ERRORE {errs['account']}")
     else:
         errs.pop("account", None)
+    if A.is_oauth(acc):   # 0.4.0: stato del collegamento per iCloud Control (ricollega, ultimo rinnovo, permessi concessi)
+        try:
+            rec["oauth"] = {k: v for k, v in A.token(acc).stato.items() if k != "scope"}
+            rec["oauth"]["scope"] = A.token(acc).stato.get("scope", "")
+        except Exception as e:
+            rec["oauth"] = {"ok": False, "ricollega": True, "error": str(e)[:200]}
+    else:
+        rec.pop("oauth", None)
     rec["errors"] = errs
     if errs:
         rec["error"] = " · ".join(errs.values())[:600]
@@ -374,7 +389,7 @@ def main():
     if os.environ.get("PIM_ONCE") == "1":
         ok = run_once()
         for acc in A.load():
-            run_account(acc, {"mail", "dav"})
+            run_account(acc, {"mail", "dav", "drive"})
         sys.exit(0 if ok else 1)
     time.sleep(int(os.environ.get("PIM_START_DELAY", "120")))   # lascia partire prima iclouddr
     nxt = {"notes": 0}   # attività → prossimo orario
@@ -392,11 +407,13 @@ def main():
             if acc.get("mail") and time.time() >= nxt.get(acc["id"] + ":mail", 0): todo.add("mail")
             if (acc.get("calendar") or acc.get("ics")) and time.time() >= nxt.get(acc["id"] + ":cal", 0): todo.add("cal")
             if acc.get("contacts") and time.time() >= nxt.get(acc["id"] + ":card", 0): todo.add("card")
+            if A.is_oauth(acc) and (acc.get("drive") or acc.get("onenote")) and time.time() >= nxt.get(acc["id"] + ":drive", 0): todo.add("drive")
             if todo:
                 run_account(acc, todo)
                 if "mail" in todo: nxt[acc["id"] + ":mail"] = time.time() + MAIL_INTERVAL
                 if "cal" in todo: nxt[acc["id"] + ":cal"] = time.time() + DAV_INTERVAL
                 if "card" in todo: nxt[acc["id"] + ":card"] = time.time() + CARD_INTERVAL
+                if "drive" in todo: nxt[acc["id"] + ":drive"] = time.time() + DRIVE_INTERVAL
         time.sleep(30)
 
 

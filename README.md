@@ -180,9 +180,38 @@ iCloud Drive/Foto e al PIM e aspetta che escano (codice di uscita 143). Prima l'
 shell che ignorava SIGTERM: ogni `docker stop` aspettava 10 secondi e poi uccideva tutto (137), e il 2/12/2026 Appdata Backup
 non è riuscito a fermare il container di una persona, che è rimasto spento fino al mattino senza backup.
 
+## Outlook e Gmail con OAuth (0.4.0)
+
+Outlook.com non accetta più password per la posta (solo OAuth/XOAUTH2) e per Gmail la password per le app apre tutta la
+casella senza scadenza. Dalla 0.4.0 un account Outlook o Gmail si collega con **OAuth in sola lettura**: il consenso lo dà la
+persona nel suo browser da iCloud Control (≥ 3.46.0, «Collega con Microsoft/Google»), che scrive nell'account di
+`pim-accounts.json` (600) `"auth": "oauth"` e `"oauth": {provider, client_id, client_secret, refresh_token, connected_at}`.
+Registrazione delle app (una volta sola): `docs/oauth-registrazione.md` nel repository icloud-control.
+
+| Servizio | Outlook (Microsoft Graph) | Gmail (API di Google) |
+|---|---|---|
+| Posta | `Posta/<cartella>/` (INBOX = Posta in arrivo), Maildir, delta di Graph | `Posta/[Gmail]/Tutti i messaggi/`: la stessa cartella della copia IMAP, senza riscaricare ciò che c'è (Message-ID) |
+| File | `One Drive/<percorso>` | `Google Drive/<percorso>`, Documenti/Fogli/Presentazioni in .docx/.xlsx/.pptx, Disegni in .pdf |
+| Note | `One Drive/OneNote/<blocco>/<gruppo>/<sezione>/<pagina>.html` con immagini e allegati in `<pagina>_file/` | — |
+| Calendari | `Calendario/<calendario>/*.ics` convertiti da Graph (ricorrenze in RRULE; le singole occorrenze modificate no) | CalDAV di Google con il token: `.ics` originali |
+| Contatti | `Contatti/<rubrica>/*.vcf` (vCard 3.0) | CardDAV di Google con il token, `Contatti/default/` |
+
+- Permessi: Graph `Mail.Read Files.Read Notes.Read Calendars.Read Contacts.Read offline_access User.Read`; Google
+  `gmail.readonly drive.readonly calendar.readonly contacts.readonly openid email`. Nessun permesso di scrittura.
+- Il token di accesso si rinnova da solo ogni ora; Microsoft cambia il refresh token a ogni rinnovo e quello nuovo va in
+  `/config/pim-state/<account>/oauth.json` (600). Revoca o scadenza → errore «ricollega» in `pim-status.json`
+  (`accounts.<id>.oauth.ricollega`), che iCloud Control mostra e notifica.
+- Il token va solo agli host di Microsoft o Google, in https; i download che Graph rimanda altrove (One Drive) partono senza
+  token. Nomi di file e cartelle dal cloud ripuliti (niente `..`, `/`, caratteri di controllo) e controllati dentro la cartella.
+- Posta e file non si cancellano mai dal NAS (un file spostato su One Drive o Drive si sposta anche qui); calendari e
+  contatti seguono il server e ciò che sparisce va in `.cancellati-da-icloud/` come per iCloud. Un calendario che non si legge
+  (festività, compleanni) non ferma gli altri e non perde nulla.
+- Frequenza: posta `PIM_MAIL_INTERVAL`, calendari `PIM_DAV_INTERVAL`, contatti `PIM_CONTACTS_INTERVAL`, One Drive, OneNote e
+  Google Drive `PIM_DRIVE_INTERVAL` (3600 s). Solo libreria standard di Python: nessun pacchetto nuovo nell'immagine.
+
 ## Contatti Gmail (0.2.12)
 
-I contatti di un account Gmail arrivano dal CardDAV di Google (`https://www.googleapis.com/carddav/v1/principals/<email>/lists/`) con la stessa **password per app** usata per IMAP. Fino alla 0.2.11 un account Gmail con solo «Contatti» non copiava nulla e restava «in attesa». Un account senza indirizzo CardDAV (Outlook, IMAP generico) ora dà errore se ha «Contatti» attivo.
+I contatti di un account Gmail arrivano dal CardDAV di Google (`https://www.googleapis.com/carddav/v1/principals/<email>/lists/`) con la stessa **password per app** usata per IMAP (dalla 0.4.0, con OAuth, con il token: stessa cartella e stessi nomi dei file). Fino alla 0.2.11 un account Gmail con solo «Contatti» non copiava nulla e restava «in attesa». Un account senza indirizzo CardDAV (Outlook, IMAP generico) ora dà errore se ha «Contatti» attivo.
 
 ## Cartelle di posta spostate o cancellate (0.2.13)
 

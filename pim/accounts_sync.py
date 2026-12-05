@@ -26,6 +26,42 @@ PRESETS = {
 }
 
 
+# ---- OAuth (0.4.0): Outlook.com con Microsoft Graph, Gmail/Google con le loro API (oauth.py, microsoft.py, google_api.py)
+_TOKENS = {}
+
+
+def is_oauth(acc):
+    return acc.get("auth") == "oauth" and (acc.get("oauth") or {}).get("provider") in ("microsoft", "google")
+
+
+def token(acc):
+    """Un token per account, tenuto per la vita del processo (si rinnova da solo); nuovo se iCloud Control ricollega."""
+    import oauth
+    o = acc.get("oauth") or {}
+    key = (acc["id"], o.get("connected_at"), o.get("client_id"), o.get("client_secret"))
+    t = _TOKENS.get(acc["id"])
+    if not t or t[0] != key:
+        t = _TOKENS[acc["id"]] = (key, oauth.Token(acc))
+    return t[1]
+
+
+def _mod(acc):
+    import google_api, microsoft
+    return microsoft if acc["oauth"]["provider"] == "microsoft" else google_api
+
+
+def sync_drive(acc, base, log):
+    """One Drive (Outlook) o Google Drive (Gmail), solo con OAuth."""
+    m = _mod(acc)
+    return m.onedrive(acc, base, log, token(acc)) if m.__name__ == "microsoft" else m.drive(acc, base, log, token(acc))
+
+
+def sync_onenote(acc, base, log):
+    if acc["oauth"]["provider"] != "microsoft":
+        raise RuntimeError("OneNote c'è solo per gli account Microsoft")
+    return _mod(acc).onenote(acc, base, log, token(acc))
+
+
 def load():
     try:
         return json.load(open(ACCOUNTS)).get("accounts", [])
@@ -188,6 +224,8 @@ def _gmail_all_mail(host, port, user, pw):
 
 
 def sync_mail(acc, base, log):
+    if is_oauth(acc):
+        return _mod(acc).mail(acc, base, log, token(acc))
     host, port = (acc.get("imap_host"), int(acc.get("imap_port") or 993)) if acc.get("imap_host") else PRESETS.get(acc["type"], {}).get("imap", (None, 993))
     if not host:
         raise RuntimeError("server IMAP mancante")
@@ -321,7 +359,9 @@ def sync_calendar(acc, base):
     dest = os.path.join(base, "Calendario")
     res = {}
     url = acc.get("caldav") or PRESETS.get(acc["type"], {}).get("caldav")
-    if url and acc.get("password"):
+    if is_oauth(acc) and acc.get("calendar"):
+        res.update(_mod(acc).calendari(acc, base, None, token(acc)))
+    elif url and acc.get("password"):
         res["eventi"], res["cancellati"] = _vdir(acc, "cal", url, dest, ".ics")
     links = [u for u in acc.get("ics", []) if u.strip()]
     if links:
@@ -336,10 +376,15 @@ def sync_calendar(acc, base):
             with open(os.path.join(dest, "Link ICS", fname + ".ics"), "wb") as f:
                 f.write(data)
         res["link_ics"] = len(links)
+    if not res:   # 0.4.0: prima tornava {} e il calendario risultava «ok» senza copiare nulla (Gmail e Outlook di Sofia)
+        raise RuntimeError("nessun calendario da copiare: collega l'account con OAuth da iCloud Control o aggiungi i link ICS"
+                           if acc.get("type") in ("gmail", "outlook") else "nessun calendario da copiare: manca l'indirizzo CalDAV o la password")
     return res
 
 
 def sync_contacts(acc, base):
+    if is_oauth(acc):
+        return _mod(acc).contatti(acc, base, None, token(acc))
     url = acc.get("carddav") or PRESETS.get(acc["type"], {}).get("carddav")
     if not url:
         # Prima della 0.2.12 qui tornava {} e il giro risultava «ok» senza copiare nulla (account «in attesa» per sempre).

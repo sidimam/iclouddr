@@ -5,6 +5,37 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **0.4.0: Outlook e Gmail con OAuth in sola lettura (passo 4 del piano, ok di Simone).** Richiesta di Simone: Outlook di
+  Sofia rifiutato da Microsoft (solo XOAUTH2), Gmail senza password per le app, One Drive e OneNote in `<persona>/Outlook/One
+  Drive/`, Google Drive per Gmail. Nuovi `pim/oauth.py` (token, rinnovo, refresh token ruotato in `pim-state/<id>/oauth.json`
+  600, chiamate con ripetizioni per 429/5xx, token solo agli host del fornitore e solo in https, rinvii senza token, errori
+  senza segreti), `pim/microsoft.py` (Graph: posta con delta in Maildir, One Drive con delta e albero per id, pacchetti OneNote
+  saltati, OneNote in HTML con risorse scaricate, calendari in ICS con RRULE, contatti in vCard), `pim/google_api.py` (Gmail API
+  nella cartella «Tutti i messaggi» della copia IMAP con confronto per Message-ID, Google Drive con esportazione Office e nomi
+  doppi «(2)», CalDAV e CardDAV con il token), `pim/scrivi.py` (nomi sicuri, Maildir, raccolte di calendari e contatti con
+  `.cancellati-da-icloud`, stesso nome di file per lo stesso UID, «Link ICS» mai toccata, elenco vuoto sospetto).
+  `accounts_sync.py`: ramo OAuth per posta, calendari e contatti, `sync_drive`, `sync_onenote`; `pim.py`: servizio «drive»
+  (`PIM_DRIVE_INTERVAL`, 3600 s), stato del collegamento in `pim-status.json` (`oauth`: ok, ricollega, ultimo rinnovo,
+  permessi). Account senza OAuth: nessuna modifica al loro percorso. Nessun pacchetto nuovo. File: `pim/*.py`,
+  `tests/test_oauth.py` (nuovo), README, wiki (Mail-calendars-and-contacts, Changelog).
+  - **Prove**: `tests/test_oauth.py`, 17 prove con Microsoft e Google finti e dati sintetici (rinnovo e rotazione 600,
+    revoca → ricollega senza segreti nei messaggi, token mai a host estranei né a un nextLink estraneo, nomi `..`/link
+    simbolici, posta Graph con delta/esclusioni/doppioni/inventario e secondo giro senza riscaricare, One Drive con pacchetti
+    e spostamenti, OneNote con immagini, RRULE/ICS/vCard, Gmail dopo la copia IMAP, Google Drive, CardDAV con nomi tenuti e
+    cancellati da parte, elenco vuoto, calendario illeggibile e Link ICS): 27/27 (con le prove già esistenti) sul Mac e nell'immagine (Python 3.14.10).
+    Immagine costruita su Unraid e messa su `iclouddr-dmanieri` (solo iCloud, senza OAuth) per controllare che nulla cambi:
+    due giri completi (13:32 e 13:37) con gli stessi numeri della 0.3.2: note 99, posta 3.216 (server 3.165, completo),
+    calendari 5.167 (+2 nuovi), contatti 552, niente messo da parte, nessuna chiave `oauth`. Entrambi i giri chiusi con
+    `PyiCloudConnectionException` (timeout di lettura di 60 s da `p120-ckdatabasews.icloud.com`) in `export_reminders`:
+    stesso errore e stesso punto per Maria sulla 0.3.2 (12:56 e giro forzato delle 13:44), Simone a posto. È un problema di
+    CloudKit sui promemoria di quei due account, non della 0.4.0 (codice dei promemoria invariato); `retry()` riprova solo
+    `TRY_AGAIN_LATER`, non i timeout: da valutare a parte.
+    Il collegamento vero con Microsoft e Google si prova dopo la registrazione delle app di Simone.
+  - Il modulo di Google si chiama `google_api.py`: nel venv del PIM c'è il pacchetto `google` (protobuf, per pyicloud) e un
+    `google.py` lo oscurava: note e promemoria fermi con «'google' is not a package» (la prima immagine di prova su Daniela si
+    è fermata così). Prova `TestNomiDeiModuli`; 27/27 nell'immagine ricostruita, import di pyicloud controllati lì.
+  - Calendario di un account Gmail o Outlook senza OAuth e senza link ICS: prima risultava «ok» senza copiare nulla (Sofia),
+    ora l'errore dice «collega l'account con OAuth da iCloud Control o aggiungi i link ICS» (`accounts_sync.sync_calendar`).
 - **0.3.2: immagini aggiornate (passo 1 del piano di sicurezza del 5/12/2026, ok di Simone).** Base
   `mandarons/icloud-drive:2.4.0` fissata per digest (`sha256:023124ef…`): limite di tempo sugli elenchi CloudKit, pulizia
   che salta un file bloccato invece di fermarsi, copie modificate delle foto duplicate con il loro nome (gli originali non
