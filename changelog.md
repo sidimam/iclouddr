@@ -5,6 +5,20 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **0.4.2: calendari e contatti di Gmail con OAuth di nuovo copiati (ok di Simone: «ok procedi.»).** Con la 0.4.0/0.4.1 ogni
+  calendario Google dava `HTTP 403` e i contatti «insufficient authentication scopes», per Simone e per Sofia, anche con tutti
+  i permessi concessi: CalDAV (`apidata.googleusercontent.com`) e CardDAV di Google accettano solo `auth/calendar` e
+  `auth/carddav`, cioè la scrittura, mentre iclouddr chiede apposta la sola lettura. Correzione in `pim/google_api.py`:
+  calendari dalla Google Calendar API v3 (`events`, `singleEvents=false`) convertiti in `.ics` (una serie con le sue eccezioni
+  nello stesso file, `RECURRENCE-ID`, occorrenze cancellate come `EXDATE`, `TZID` del fuso dell'evento o del calendario,
+  partecipanti e organizzatore), contatti dalla People API (`people/me/connections`) convertiti in vCard 3.0. Stessi UID di
+  CalDAV/CardDAV (iCalUID; id della fonte CONTACT), quindi stessi nomi dei file e niente «cancellati» al passaggio.
+  `pim/oauth.py`: `people.googleapis.com` fra gli indirizzi ammessi per il token Google, tolto `apidata.googleusercontent.com`
+  (CalDAV non serve più). Prove: `tests/test_oauth.py` (`TestContattiGoogle`, `TestCalendari` con serie, eccezione,
+  occorrenza cancellata, giornata intera, partecipante), 33 OK; prova sui due account veri in cartelle temporanee dentro i
+  container (cartelle vere non toccate): Simone 859 eventi in 3 calendari e 3.676 contatti (i 3.674 di prima con gli stessi
+  file, 0 messi da parte), Sofia 287 eventi in 9 calendari e 0 contatti; tutti i `.ics` e `.vcf` controllati (struttura,
+  righe ≤ 75 byte, UID e DTSTART).
 - **0.4.1: promemoria di nuovo completi per Daniela, Maria e Sofia (ok di Simone).** Dalla 0.3.2 i loro giri si fermavano in
   `export_reminders` con `PyiCloudConnectionException` (timeout di lettura da `p120-ckdatabasews.icloud.com`). Causa: pyicloud
   2026.11.2 legge anche le liste condivise con la persona (zone condivise di CloudKit) e `reminders(id)` per ogni lista rifà la

@@ -200,8 +200,8 @@ Registrazione delle app (una volta sola): `docs/oauth-registrazione.md` nel repo
 | Posta | `Posta/<cartella>/` (INBOX = Posta in arrivo), Maildir, delta di Graph | `Posta/[Gmail]/Tutti i messaggi/`: la stessa cartella della copia IMAP, senza riscaricare ciò che c'è (Message-ID) |
 | File | `One Drive/<percorso>` | `Google Drive/<percorso>`, Documenti/Fogli/Presentazioni in .docx/.xlsx/.pptx, Disegni in .pdf |
 | Note | `One Drive/OneNote/<blocco>/<gruppo>/<sezione>/<pagina>.html` con immagini e allegati in `<pagina>_file/` | — |
-| Calendari | `Calendario/<calendario>/*.ics` convertiti da Graph (ricorrenze in RRULE; le singole occorrenze modificate no) | CalDAV di Google con il token: `.ics` originali |
-| Contatti | `Contatti/<rubrica>/*.vcf` (vCard 3.0) | CardDAV di Google con il token, `Contatti/default/` |
+| Calendari | `Calendario/<calendario>/*.ics` convertiti da Graph (ricorrenze in RRULE; le singole occorrenze modificate no) | Google Calendar API in sola lettura, convertita in `.ics` (dalla 0.4.2; serie con eccezioni nello stesso file, occorrenze cancellate in EXDATE) |
+| Contatti | `Contatti/<rubrica>/*.vcf` (vCard 3.0) | People API in sola lettura, `Contatti/default/` (dalla 0.4.2; stessi nomi dei file di CardDAV) |
 
 - Permessi: Graph `Mail.Read Files.Read Notes.Read Calendars.Read Contacts.Read offline_access User.Read`; Google
   `gmail.readonly drive.readonly calendar.readonly contacts.readonly openid email`. Nessun permesso di scrittura.
@@ -218,7 +218,7 @@ Registrazione delle app (una volta sola): `docs/oauth-registrazione.md` nel repo
 
 ## Contatti Gmail (0.2.12)
 
-I contatti di un account Gmail arrivano dal CardDAV di Google (`https://www.googleapis.com/carddav/v1/principals/<email>/lists/`) con la stessa **password per app** usata per IMAP (dalla 0.4.0, con OAuth, con il token: stessa cartella e stessi nomi dei file). Fino alla 0.2.11 un account Gmail con solo «Contatti» non copiava nulla e restava «in attesa». Un account senza indirizzo CardDAV (Outlook, IMAP generico) ora dà errore se ha «Contatti» attivo.
+I contatti di un account Gmail arrivano dal CardDAV di Google (`https://www.googleapis.com/carddav/v1/principals/<email>/lists/`) con la stessa **password per app** usata per IMAP. Con OAuth, dalla 0.4.2, arrivano invece dalla People API in sola lettura (stessa cartella e stessi nomi dei file): CalDAV e CardDAV di Google accettano solo i permessi di scrittura e con `calendar.readonly`/`contacts.readonly` rispondevano 403. Fino alla 0.2.11 un account Gmail con solo «Contatti» non copiava nulla e restava «in attesa». Un account senza indirizzo CardDAV (Outlook, IMAP generico) ora dà errore se ha «Contatti» attivo.
 
 ## Cartelle di posta spostate o cancellate (0.2.13)
 

@@ -277,23 +277,38 @@ class TestGoogleDrive(Base):
         self.assertFalse(any("s1" in u for u, _p in presi))
 
 
-class TestCardDAV(Base):
+class TestContattiGoogle(Base):
+    """0.4.2: People API in sola lettura al posto di CardDAV (che vuole il permesso di scrittura)."""
     def test_nomi_tenuti_e_cancellati_da_parte(self):
         cdir = os.path.join(self.base, "Contatti", "default")
         os.makedirs(cdir)
-        S.scrivi(os.path.join(cdir, "nome-di-vdirsyncer.vcf"), "BEGIN:VCARD\r\nUID:u1\r\nFN:Uno\r\nEND:VCARD\r\n")
+        S.scrivi(os.path.join(cdir, "nome-di-vdirsyncer.vcf"), "BEGIN:VCARD\r\nUID:1005e84e8add3027\r\nFN:Uno\r\nEND:VCARD\r\n")
         S.scrivi(os.path.join(cdir, "u9.vcf"), "BEGIN:VCARD\r\nUID:u9\r\nFN:Tolto\r\nEND:VCARD\r\n")
-        url = "https://www.googleapis.com/carddav/v1/principals/persona@example.com/lists/default/"
-        self.f.rotte[("PROPFIND", url)] = lambda r: (207, {}, b'<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">'
-            b'<d:response><d:href>/carddav/v1/principals/p/lists/default/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>'
-            b'<d:response><d:href>/c/u1</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag><d:resourcetype/></d:prop></d:propstat></d:response>'
-            b'<d:response><d:href>/c/u2</d:href><d:propstat><d:prop><d:getetag>"2"</d:getetag><d:resourcetype/></d:prop></d:propstat></d:response></d:multistatus>')
-        self.f.rotte[("REPORT", url)] = lambda r: (207, {}, b'<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">'
-            b'<d:response><d:href>/c/u1</d:href><d:propstat><d:prop><card:address-data>BEGIN:VCARD\nUID:u1\nFN:Uno\nEND:VCARD\n</card:address-data></d:prop></d:propstat></d:response>'
-            b'<d:response><d:href>/c/u2</d:href><d:propstat><d:prop><card:address-data>BEGIN:VCARD\nUID:u2\nFN:Due\nEND:VCARD\n</card:address-data></d:prop></d:propstat></d:response></d:multistatus>')
+        url = "https://people.googleapis.com/v1/people/me/connections"
+        pagine = {None: {"connections": [{"resourceName": "people/c1", "metadata": {"sources": [{"type": "CONTACT", "id": "1005e84e8add3027"}]},
+                                          "names": [{"displayName": "Anna Uno", "givenName": "Anna", "familyName": "Uno"}],
+                                          "emailAddresses": [{"value": "anna@example.com", "type": "home"}],
+                                          "phoneNumbers": [{"value": "+39 333 0000000", "type": "mobile"}],
+                                          "birthdays": [{"date": {"month": 3, "day": 9}}]}],
+                          "nextPageToken": "p2"},
+                  "p2": {"connections": [{"resourceName": "people/c2", "metadata": {"sources": [{"type": "CONTACT", "id": "abc2"}]},
+                                          "names": [{"displayName": "Bruno; Due", "givenName": "Bruno"}],
+                                          "organizations": [{"name": "Ditta", "title": "Capo"}],
+                                          "addresses": [{"streetAddress": "Via Roma 1", "city": "Roma", "postalCode": "00100", "country": "Italia", "type": "home"}],
+                                          "birthdays": [{"date": {"year": 1990, "month": 12, "day": 5}}]}]}}
+        def risp(req):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(req.full_url).query))
+            self.assertIn("metadata", q["personFields"])
+            return pagine[q.get("pageToken")]
+        self.f.get(url, risp)
         r = GG.contatti(acc("google"), self.base, None, FintoToken("google"))
         self.assertEqual((r["contatti"], r["cancellati"]), (2, 1))
-        self.assertEqual(sorted(os.listdir(cdir)), ["displayname", "nome-di-vdirsyncer.vcf", "u2.vcf"])
+        self.assertEqual(sorted(os.listdir(cdir)), ["abc2.vcf", "displayname", "nome-di-vdirsyncer.vcf"])   # stesso UID, stesso file
+        uno = open(os.path.join(cdir, "nome-di-vdirsyncer.vcf"), newline="").read()
+        self.assertIn("UID:1005e84e8add3027\r\n", uno); self.assertIn("TEL;TYPE=CELL:+39 333 0000000", uno); self.assertIn("BDAY:--0309", uno)
+        due = open(os.path.join(cdir, "abc2.vcf"), newline="").read()
+        self.assertIn("FN:Bruno\\; Due", due); self.assertIn("ORG:Ditta;", due); self.assertIn("BDAY:1990-12-05", due)
+        self.assertIn("ADR;TYPE=HOME:;;Via Roma 1;Roma;;00100;Italia", due)
         self.assertEqual(C.pending(self.base), {"contatti": 1})
 
     def test_elenco_vuoto_non_tocca_nulla(self):
@@ -305,21 +320,40 @@ class TestCardDAV(Base):
 
 
 class TestCalendari(Base):
+    """0.4.2: Google Calendar API in sola lettura al posto di CalDAV."""
     def test_calendario_illeggibile_e_link_ics(self):
         dest = os.path.join(self.base, "Calendario")
         S.scrivi(os.path.join(dest, "Link ICS", "Scuola.ics"), "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
         S.scrivi(os.path.join(dest, "fest@x", "e1.ics"), "BEGIN:VCALENDAR\r\nUID:e1\r\nEND:VCALENDAR\r\n")
-        self.f.get(GG.CAL + "/users/me/calendarList", {"items": [{"id": "fest@x", "summary": "Festività"}, {"id": "mio@x", "summary": "Mio", "backgroundColor": "#9fe1e7"}]})
-        base = GG.CALDAV
-        self.f.rotte[("PROPFIND", base + "fest@x/events/")] = lambda r: (_ for _ in ()).throw(O.HTTPErrore(403, "HTTP 403"))
-        self.f.rotte[("PROPFIND", base + "mio@x/events/")] = lambda r: (207, {}, b'<d:multistatus xmlns:d="DAV:"><d:response><d:href>/e/2.ics</d:href><d:propstat><d:prop><d:resourcetype/></d:prop></d:propstat></d:response></d:multistatus>')
-        self.f.rotte[("REPORT", base + "mio@x/events/")] = lambda r: (207, {}, b'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/e/2.ics</d:href><d:propstat><d:prop><c:calendar-data>BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e2\nEND:VEVENT\nEND:VCALENDAR\n</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>')
+        self.f.get(GG.CAL + "/users/me/calendarList", {"items": [{"id": "fest@x", "summary": "Festività"},
+                                                                 {"id": "mio@x", "summary": "Mio", "backgroundColor": "#9fe1e7", "timeZone": "Europe/Rome"}]})
+        self.f.get(GG.CAL + "/calendars/fest@x/events", lambda r: (_ for _ in ()).throw(O.HTTPErrore(403, "HTTP 403")))
+        self.f.get(GG.CAL + "/calendars/mio@x/events", {"items": [
+            {"id": "s1", "iCalUID": "serie@google.com", "status": "confirmed", "summary": "Palestra",
+             "start": {"dateTime": "2026-03-02T18:00:00+01:00", "timeZone": "Europe/Rome"}, "end": {"dateTime": "2026-03-02T19:00:00+01:00", "timeZone": "Europe/Rome"},
+             "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=MO"], "updated": "2026-03-01T10:00:00.000Z"},
+            {"id": "s1_x", "iCalUID": "serie@google.com", "recurringEventId": "s1", "status": "confirmed", "summary": "Palestra spostata",
+             "start": {"dateTime": "2026-03-10T18:00:00+01:00"}, "end": {"dateTime": "2026-03-10T19:00:00+01:00"},
+             "originalStartTime": {"dateTime": "2026-03-09T18:00:00+01:00", "timeZone": "Europe/Rome"}},
+            {"id": "s1_y", "recurringEventId": "s1", "status": "cancelled", "originalStartTime": {"dateTime": "2026-03-16T18:00:00+01:00"}},
+            {"id": "g1", "iCalUID": "giorno@google.com", "status": "confirmed", "summary": "Festa, grande", "transparency": "transparent",
+             "start": {"date": "2026-04-25"}, "end": {"date": "2026-04-26"},
+             "attendees": [{"email": "anna@example.com", "responseStatus": "accepted"}]}]})
         r = GG.calendari(acc("google"), self.base, None, FintoToken("google"))
-        self.assertEqual((r["eventi"], r["cancellati"]), (2, 0))
+        self.assertEqual((r["eventi"], r["cancellati"]), (3, 0))   # e1 tenuto (calendario illeggibile), serie, giorno
         self.assertTrue(os.path.exists(os.path.join(dest, "Link ICS", "Scuola.ics")))
         self.assertTrue(os.path.exists(os.path.join(dest, "fest@x", "e1.ics")))
         self.assertEqual(open(os.path.join(dest, "mio@x", "color")).read(), "#9FE1E7FF")
         self.assertEqual(len(r["non_letti"]), 1)
+        serie = open(os.path.join(dest, "mio@x", "serie@google.com.ics"), newline="").read()
+        self.assertEqual(serie.count("BEGIN:VEVENT"), 2)   # la serie con la sua eccezione nello stesso file
+        self.assertIn("DTSTART;TZID=Europe/Rome:20260302T180000\r\n", serie); self.assertIn("RRULE:FREQ=WEEKLY;BYDAY=MO\r\n", serie)
+        self.assertIn("EXDATE;TZID=Europe/Rome:20260316T180000\r\n", serie)   # occorrenza cancellata
+        self.assertIn("RECURRENCE-ID;TZID=Europe/Rome:20260309T180000\r\n", serie)
+        self.assertLess(serie.index("RRULE"), serie.index("RECURRENCE-ID"))
+        giorno = open(os.path.join(dest, "mio@x", "giorno@google.com.ics"), newline="").read()
+        self.assertIn("DTSTART;VALUE=DATE:20260425", giorno); self.assertIn("SUMMARY:Festa\\, grande", giorno)
+        self.assertIn("TRANSP:TRANSPARENT", giorno); self.assertIn("PARTSTAT=ACCEPTED:mailto:anna@example.com", giorno)
 
 
 class TestNomiDeiModuli(unittest.TestCase):

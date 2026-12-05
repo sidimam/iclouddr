@@ -23,7 +23,7 @@ SCOPES = {"microsoft": "offline_access User.Read Mail.Read Files.Read Notes.Read
           "google": "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.readonly "
                     "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/contacts.readonly"}
 ALLOWED = {"microsoft": {"graph.microsoft.com", "login.microsoftonline.com"},
-           "google": {"gmail.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com", "apidata.googleusercontent.com",
+           "google": {"gmail.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com", "people.googleapis.com",
                       "openidconnect.googleapis.com"}}
 UA = "iclouddr-pim"
 
