@@ -72,23 +72,41 @@ try:
         # 0.3.0: errori che mandarons ingoia durante il giro (cartella del Drive che non si elenca, file o foto che danno
         # un'eccezione: vengono saltati con «except Exception: pass» e mancano dall'elenco senza che nessuno lo sappia).
         # Se ce n'è almeno uno l'elenco porta «complete»: false e iCloud Control non conta come cancellato ciò che manca.
+        # 0.3.1: un errore con il suo percorso (cartella o file del container) rende «da verificare» solo quel percorso e ciò
+        # che sta sotto («incomplete_paths»): una cartella condivisa che Apple non lascia elencare (Passwords/<persona> per
+        # chi non è il proprietario: 400 a ogni giro) non blocca più il confronto di tutto il Drive. Un errore senza percorso
+        # (radice, album di foto) o più di 500 percorsi rendono ancora incompleto tutto l'elenco.
+        import threading as _th
         _ERR = {"drive": [], "foto": []}
+        _ERR_PATHS = {"drive": set(), "foto": set()}
+        _UNPLACED = {"drive": 0, "foto": 0}
+        _CUR = _th.local()   # pila delle cartelle che mandarons sta leggendo
         _META = {}   # file del Drive → [dimensione, data di modifica] su iCloud
 
-        def _note_err(kind, what, e):
+        def _note_err(kind, what, e, path=None):
             lst = _ERR[kind]
             if len(lst) < 1000:
                 lst.append(f"{what}: {type(e).__name__}: {str(e)[:160]}")
             else:
                 lst[-1] = f"... e altri ({type(e).__name__})"
+            if path:
+                _ERR_PATHS[kind].add(path)
+            else:
+                _UNPLACED[kind] += 1
+
+        def _reset(kind):
+            _ERR[kind].clear(); _ERR_PATHS[kind].clear(); _UNPLACED[kind] = 0
 
         def _dump(kind, files, extra=None):
             import json, gzip, time
             p = os.path.join(_ELENCO_DIR, f"elenco-icloud-{kind}.json.gz")
             tmp = p + ".tmp"
             errs = list(_ERR.get(kind) or [])
+            paths = sorted(_ERR_PATHS.get(kind) or [])
+            ok = bool(files) and not _UNPLACED.get(kind) and len(paths) <= 500
             d = {"kind": kind, "when": time.time(), "files": sorted(str(x) for x in files),
-                 "complete": not errs and bool(files), "errors": errs[:50], "n_errors": len(errs), "version": 2}
+                 "complete": ok, "errors": errs[:50], "n_errors": len(errs), "version": 2,
+                 "incomplete_paths": paths[:500]}
             d.update(extra or {})
             with gzip.open(tmp, "wt", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False)
@@ -98,7 +116,7 @@ try:
             orig = m.sync_drive
 
             def sync_drive(*a, **kw):
-                _ERR["drive"].clear(); _META.clear()
+                _reset("drive"); _META.clear()
                 files = orig(*a, **kw)
                 try:
                     if files is not None:
@@ -112,6 +130,14 @@ try:
 
             m.sync_drive = sync_drive
 
+        def _npath(destination_path, item):
+            try:
+                import unicodedata
+                from urllib.parse import unquote
+                return unicodedata.normalize("NFC", os.path.join(str(destination_path), unquote(str(getattr(item, "name", "")))))
+            except Exception:
+                return None
+
         def _wrap_drive_dir(m):
             """src.drive_sync_directory: dimensione/data di ogni file ed eccezioni sui singoli file."""
             orig = m.collect_file_for_download
@@ -121,7 +147,7 @@ try:
                 try:
                     r = orig(item, destination_path, filters, ignore, files, config, *a, **kw)
                 except Exception as e:
-                    _note_err("drive", f"file {getattr(item, 'name', '?')} in {destination_path}", e)
+                    _note_err("drive", f"file {getattr(item, 'name', '?')} in {destination_path}", e, _npath(destination_path, item))
                     raise
                 try:
                     if files is not None and len(files) > n0:
@@ -135,6 +161,22 @@ try:
                 return r
 
             m.collect_file_for_download = collect_file_for_download
+
+            # la cartella che si sta leggendo, per dare un percorso agli errori di get_children
+            if hasattr(m, "_process_folder_item"):
+                _pfi = m._process_folder_item
+
+                def _process_folder_item(item, destination_path, *a, **kw):
+                    st = getattr(_CUR, "stack", None)
+                    if st is None:
+                        st = _CUR.stack = []
+                    st.append(_npath(destination_path, item))
+                    try:
+                        return _pfi(item, destination_path, *a, **kw)
+                    finally:
+                        st.pop()
+
+                m._process_folder_item = _process_folder_item
             # cartelle: l'elenco dei figli è DriveNode.get_children (lo usano dir() e drive[nome])
             try:
                 from icloudpy.services import drive as _d
@@ -145,7 +187,8 @@ try:
                         try:
                             return _gc(self)
                         except Exception as e:
-                            _note_err("drive", f"cartella {getattr(self, 'name', '?')}", e)
+                            st = getattr(_CUR, "stack", None)
+                            _note_err("drive", f"cartella {st[-1] if st else getattr(self, 'name', '?')}", e, st[-1] if st else None)
                             raise
 
                     get_children._iclouddr = True
@@ -175,7 +218,7 @@ try:
                 return orig_alb(*a, **kw)
 
             def sync_photos(*a, **kw):
-                cap.clear(); _ERR["foto"].clear()
+                cap.clear(); _reset("foto")
                 r = orig_sp(*a, **kw)
                 try:
                     if cap.get("files") is not None and not cap.get("failed"):

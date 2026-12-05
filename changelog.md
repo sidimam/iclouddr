@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **0.3.1: un errore rende «da verificare» solo il suo percorso.** Primo giro della 0.3.0 in produzione (10:18): gli elenchi
+  del Drive di Daniela e Maria (e Sofia) uscivano con `complete: false` a ogni giro per 4 errori 400 di Apple sulle cartelle
+  `Passwords/{Daniela,Maria,Simone,Sofia}` della cartella `Passwords` condivisa da Simone (chi non è il proprietario non può
+  elencarle): il loro Drive non si sarebbe mai potuto allineare. `sitecustomize.py`: una pila delle cartelle che mandarons sta
+  leggendo (avvolge `drive_sync_directory._process_folder_item`) dà il percorso agli errori di `get_children`; gli errori dei
+  file hanno il loro; nell'elenco `incomplete_paths` e `complete` falso solo con errori senza percorso o oltre 500 percorsi.
+  - **Prove**: `tests/test_cancellati.py` (10: errori con percorso, radice illeggibile = incompleto).
 - **0.3.0: ciò che il cloud cancella va da parte, mai perso; elenchi affidabili; conteggi della posta.** Per il Confronto e
   «Allinea a iCloud» di iCloud Control 3.42 (richiesta di Simone del 5/12/2026).
   - `pim/cancellati.py` (nuovo): note, promemoria, eventi e contatti cancellati nel cloud vanno in
@@ -21,7 +28,11 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
     `iclouddr-sdimambro` con il codice in `/tmp/pimnew` e una copia a parte (`/tmp/pimtest`): primo giro senza nessuna falsa
     cancellazione (75 note, 9 liste, 1.321 promemoria, 5.620 eventi, 91 contatti); secondo giro con una nota, un promemoria,
     una lista vuota e un contatto finti tolti: tutti e 4 nei lotti con titolo, id e posto d'origine giusti. Conteggi IMAP di
-    Simone: 103 cartelle, 67.625 messaggi in 20,6 s. Immagine costruita su Unraid (`iclouddr:0.3.0-prova`).
+    Simone: 103 cartelle, 67.625 messaggi in 20,6 s. Immagine costruita su Unraid (`iclouddr:0.3.0-prova`): elenco del
+    Drive di Simone in un container usa e getta (Drive `:ro`, un giro solo, 57 min) con `complete: true`, 22.360 voci
+    identiche alla 0.2.17, `meta` per 19.937 file (le altre 2.423 sono cartelle).
+  - **In produzione** alle 10:18 sui 4 container (commit `4cc81dc`, tag v0.3.0, template da 0.2.17 con backup in
+    `/boot/config/plugins/dockerMan/templates-backup-20261205`). Wiki: Output files e Changelog (`cdec5df`).
 
 ## 2026-12-04
 - **0.2.17 in produzione** alle 21:27 sui quattro container di casa (template Unraid da 0.2.16 a 0.2.17, backup in

@@ -85,6 +85,10 @@ Dalla 0.3.0 l'elenco ha `"version": 2` e dice se è affidabile: `complete` è `f
 ha dato un errore durante il giro (mandarons li salta con `except Exception: pass` e mancherebbero dall'elenco senza che
 nessuno lo sappia); `errors` (i primi 50) e `n_errors` dicono quali. L'elenco del Drive porta anche `ignore` (le cartelle
 escluse) e `meta` (`{percorso: [dimensione, data di modifica su iCloud]}`), che iCloud Control usa per i file diversi.
+Dalla 0.3.1 ogni errore porta il suo percorso: `incomplete_paths` elenca le cartelle e i file che il giro non ha potuto
+leggere, e solo ciò che sta sotto resta «da verificare»; il resto dell'elenco vale (`complete: true`). Caso vero: nella
+cartella `Passwords` condivisa da Simone, Apple risponde 400 agli altri quando elencano `Passwords/<persona>`, a ogni giro.
+Un errore senza percorso (la radice, un album di foto) o più di 500 percorsi rendono ancora incompleto tutto l'elenco.
 
 ## Cancellati da iCloud: messi da parte, mai cancellati (0.3.0)
 

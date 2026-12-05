@@ -123,13 +123,15 @@ def collect_file_for_download(item, destination_path, filters, ignore, files, co
 """,
     "src/drive_sync_directory.py": """
 from src.drive_parallel_download import collect_file_for_download
+def _process_folder_item(item, destination_path, files):
+    try:
+        sync_directory(item, destination_path + '/' + item.name, files)
+    except Exception:
+        pass   # come mandarons: cartella saltata in silenzio
 def sync_directory(drive, destination_path, files):
     for it in drive.get_children():
         if it.kind == 'folder':
-            try:
-                sync_directory(it, destination_path + '/' + it.name, files)
-            except Exception:
-                pass   # come mandarons: cartella saltata in silenzio
+            _process_folder_item(it, destination_path, files)
         else:
             try: collect_file_for_download(it, destination_path, None, None, files)
             except Exception: pass
@@ -138,7 +140,12 @@ def sync_directory(drive, destination_path, files):
     "src/sync_drive.py": """
 from src import drive_sync_directory
 def sync_drive(config, drive):
-    return drive_sync_directory.sync_directory(drive, '/icloud/drive', set())
+    files = set()
+    try:
+        drive_sync_directory.sync_directory(drive, '/icloud/drive', files)
+    except Exception:
+        files.add('/icloud/drive')   # radice illeggibile: elenco quasi vuoto, ma scritto
+    return files
 """,
     "icloudpy/__init__.py": "", "icloudpy/services/__init__.py": "",
     "icloudpy/services/drive.py": """
@@ -155,7 +162,7 @@ class DriveNode:
 
 
 class ElencoDrive(unittest.TestCase):
-    def run_case(self, fail):
+    def run_case(self, fail, root_fail=False):
         t = tempfile.mkdtemp()
         for rel, txt in FAKE_SRC.items():
             w(os.path.join(t, rel), textwrap.dedent(txt))
@@ -165,20 +172,27 @@ class ElencoDrive(unittest.TestCase):
             from icloudpy.services.drive import DriveNode as N
             from src import sync_drive
             root = N('root', children=[N('a.txt', 'file', size=3), N('Lavoro', fail={fail!r}, children=[N('b.txt', 'file')]),
-                                       N('rotto', 'file')])
+                                       N('rotto', 'file')], fail={root_fail!r})
             sync_drive.sync_drive({{'drive': {{'ignore': ['Home']}}}}, root)
         """)
         env = {**os.environ, "ICLOUDDR_ELENCO_DIR": t}
         subprocess.run([sys.executable, "-c", prog], check=True, env=env)
         return json.load(gzip.open(os.path.join(t, "elenco-icloud-drive.json.gz"), "rt"))
 
-    def test_completo_solo_senza_errori(self):
+    def test_errori_con_percorso(self):
         d = self.run_case(fail=True)
-        self.assertFalse(d["complete"])
+        # 0.3.1: la cartella che non si elenca e il file rotto restano «da verificare», il resto dell'elenco vale
+        self.assertTrue(d["complete"])
+        self.assertEqual(d["incomplete_paths"], ["/icloud/drive/Lavoro", "/icloud/drive/rotto"])
         self.assertEqual(d["n_errors"], 2)   # la cartella Lavoro e il file rotto
         self.assertEqual(d["ignore"], ["Home"])
         self.assertEqual(d["meta"]["/icloud/drive/a.txt"][0], 3)
         self.assertNotIn("/icloud/drive/Lavoro/b.txt", d["files"])
+
+    def test_radice_illeggibile_incompleto(self):
+        d = self.run_case(fail=False, root_fail=True)
+        self.assertFalse(d["complete"])   # errore senza percorso: tutto l'elenco da verificare
+        self.assertEqual(d["incomplete_paths"], [])
 
     def test_cartella_ok(self):
         d = self.run_case(fail=False)
