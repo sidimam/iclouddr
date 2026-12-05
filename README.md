@@ -81,6 +81,37 @@ container, in `/config/elenco-icloud-drive.json.gz` e `/config/elenco-icloud-fot
 iCloud Control ≥ 3.21 lo usa per l'icona «su iCloud / solo sul NAS». Se una libreria di foto non si è potuta leggere,
 l'elenco delle foto non viene aggiornato perché sarebbe incompleto. Le cartelle in `ignore` non compaiono nell'elenco.
 
+Dalla 0.3.0 l'elenco ha `"version": 2` e dice se è affidabile: `complete` è `false` quando un file, un album o una cartella
+ha dato un errore durante il giro (mandarons li salta con `except Exception: pass` e mancherebbero dall'elenco senza che
+nessuno lo sappia); `errors` (i primi 50) e `n_errors` dicono quali. L'elenco del Drive porta anche `ignore` (le cartelle
+escluse) e `meta` (`{percorso: [dimensione, data di modifica su iCloud]}`), che iCloud Control usa per i file diversi.
+
+## Cancellati da iCloud: messi da parte, mai cancellati (0.3.0)
+
+Fino alla 0.2.17 note, promemoria, calendari e contatti erano una copia esatta del cloud: ciò che si cancellava su iCloud
+(o su Gmail, Outlook) spariva anche dal NAS al giro dopo, senza cestino. Dalla 0.3.0 prima di togliere qualcosa dalla copia
+`pim/cancellati.py` lo sposta in
+
+    <base>/.cancellati-da-icloud/<ambito>/<AAAA-MM-GG_HHMMSS>/<percorso originale>
+
+con un `manifest.json` (posto d'origine, id, titolo, lista o raccolta, quando). Niente viene cancellato: iCloud Control lo
+mostra nel Confronto e, solo quando lo si chiede, lo porta nel suo cestino con la retention scelta.
+
+| Ambito | Base | Come si accorge della cancellazione |
+|---|---|---|
+| note | cartella PIM della persona | nota dell'esportazione precedente (`Note/indice.json`) non più su iCloud; allegati copiati |
+| promemoria | cartella PIM della persona | promemoria non più in nessuna lista (un promemoria spostato non conta); lista vuota sparita, salvo rinomina (stesso id) |
+| calendario, contatti | cartella dell'account | istantanea a hardlink prima di vdirsyncer; dopo un giro riuscito, i file spariti sono stati cancellati dal server |
+
+Sicurezze: se iCloud risponde senza nessuna nota o nessuna lista mentre il NAS ne ha, l'esportazione si ferma
+(`ElencoSospetto`) e la copia resta com'è; se vdirsyncer fallisce non si conclude nulla; l'istantanea si toglie sempre.
+`pim-status.json` ha `da_parte` con il conteggio per ambito.
+
+**Posta.** Alla fine di ogni giro `sync_mail` conta i messaggi di ogni cartella sul server (IMAP `STATUS`, senza scaricare
+niente) e scrive `/config/inventario/posta-<account>.json` (`completo`, `cartelle` con `messaggi` e `uidvalidity`). iCloud
+Control lo confronta con la copia Maildir: un messaggio cancellato dal server ha già il flag `T` (mbsync con `Expunge None`),
+una cartella che il server non ha più va confermata da due conteggi completi di fila.
+
 ## Avvio senza chown dei mount (0.2.11)
 
 L'avvio originale fa `chown -R abc:abc /icloud` quando la cartella `/icloud` del container non è di abc, cioè ogni volta

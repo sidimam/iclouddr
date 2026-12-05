@@ -69,27 +69,102 @@ try:
 
         _ELENCO_DIR = os.environ.get("ICLOUDDR_ELENCO_DIR", "/config")
 
-        def _dump(kind, files):
+        # 0.3.0: errori che mandarons ingoia durante il giro (cartella del Drive che non si elenca, file o foto che danno
+        # un'eccezione: vengono saltati con «except Exception: pass» e mancano dall'elenco senza che nessuno lo sappia).
+        # Se ce n'è almeno uno l'elenco porta «complete»: false e iCloud Control non conta come cancellato ciò che manca.
+        _ERR = {"drive": [], "foto": []}
+        _META = {}   # file del Drive → [dimensione, data di modifica] su iCloud
+
+        def _note_err(kind, what, e):
+            lst = _ERR[kind]
+            if len(lst) < 1000:
+                lst.append(f"{what}: {type(e).__name__}: {str(e)[:160]}")
+            else:
+                lst[-1] = f"... e altri ({type(e).__name__})"
+
+        def _dump(kind, files, extra=None):
             import json, gzip, time
             p = os.path.join(_ELENCO_DIR, f"elenco-icloud-{kind}.json.gz")
             tmp = p + ".tmp"
+            errs = list(_ERR.get(kind) or [])
+            d = {"kind": kind, "when": time.time(), "files": sorted(str(x) for x in files),
+                 "complete": not errs and bool(files), "errors": errs[:50], "n_errors": len(errs), "version": 2}
+            d.update(extra or {})
             with gzip.open(tmp, "wt", encoding="utf-8") as f:
-                json.dump({"kind": kind, "when": time.time(), "files": sorted(str(x) for x in files)}, f, ensure_ascii=False)
+                json.dump(d, f, ensure_ascii=False)
             os.replace(tmp, p)
 
         def _wrap_drive(m):
             orig = m.sync_drive
 
             def sync_drive(*a, **kw):
+                _ERR["drive"].clear(); _META.clear()
                 files = orig(*a, **kw)
                 try:
                     if files is not None:
-                        _dump("drive", files)
+                        cfg = kw.get("config") if "config" in kw else (a[0] if a else None)
+                        ign = list(((cfg or {}).get("drive") or {}).get("ignore") or [])
+                        meta = {k: v for k, v in _META.items() if k in files}
+                        _dump("drive", files, {"ignore": ign, "meta": meta})
                 except Exception:
                     pass
                 return files
 
             m.sync_drive = sync_drive
+
+        def _wrap_drive_dir(m):
+            """src.drive_sync_directory: dimensione/data di ogni file ed eccezioni sui singoli file."""
+            orig = m.collect_file_for_download
+
+            def collect_file_for_download(item, destination_path, filters, ignore, files, config=None, *a, **kw):
+                n0 = len(files) if files is not None else 0
+                try:
+                    r = orig(item, destination_path, filters, ignore, files, config, *a, **kw)
+                except Exception as e:
+                    _note_err("drive", f"file {getattr(item, 'name', '?')} in {destination_path}", e)
+                    raise
+                try:
+                    if files is not None and len(files) > n0:
+                        import unicodedata
+                        from urllib.parse import unquote
+                        lf = unicodedata.normalize("NFC", os.path.join(destination_path, unquote(item.name)))
+                        dm = getattr(item, "date_modified", None)
+                        _META[lf] = [getattr(item, "size", None), dm.timestamp() if hasattr(dm, "timestamp") else None]
+                except Exception:
+                    pass
+                return r
+
+            m.collect_file_for_download = collect_file_for_download
+            # cartelle: l'elenco dei figli è DriveNode.get_children (lo usano dir() e drive[nome])
+            try:
+                from icloudpy.services import drive as _d
+                if not getattr(_d.DriveNode.get_children, "_iclouddr", False):
+                    _gc = _d.DriveNode.get_children
+
+                    def get_children(self):
+                        try:
+                            return _gc(self)
+                        except Exception as e:
+                            _note_err("drive", f"cartella {getattr(self, 'name', '?')}", e)
+                            raise
+
+                    get_children._iclouddr = True
+                    _d.DriveNode.get_children = get_children
+            except Exception:
+                pass
+
+        def _wrap_album(m):
+            """src.album_sync_orchestrator: una foto che dà un'eccezione viene saltata (manca dall'elenco)."""
+            orig = m.collect_download_task
+
+            def collect_download_task(photo, *a, **kw):
+                try:
+                    return orig(photo, *a, **kw)
+                except Exception as e:
+                    _note_err("foto", f"foto {getattr(photo, 'id', '?')}", e)
+                    raise
+
+            m.collect_download_task = collect_download_task
 
         def _wrap_photos(m):
             orig_sp, orig_alb, cap = m.sync_photos, m._sync_albums_by_configuration, {}
@@ -100,7 +175,7 @@ try:
                 return orig_alb(*a, **kw)
 
             def sync_photos(*a, **kw):
-                cap.clear()
+                cap.clear(); _ERR["foto"].clear()
                 r = orig_sp(*a, **kw)
                 try:
                     if cap.get("files") is not None and not cap.get("failed"):
@@ -112,7 +187,8 @@ try:
             m._sync_albums_by_configuration = albums
             m.sync_photos = sync_photos
 
-        _WRAP = {"src.sync_drive": _wrap_drive, "src.sync_photos": _wrap_photos}
+        _WRAP = {"src.sync_drive": _wrap_drive, "src.sync_photos": _wrap_photos,
+                 "src.drive_sync_directory": _wrap_drive_dir, "src.album_sync_orchestrator": _wrap_album}
 
         class _ElencoFinder(_iabc.MetaPathFinder):
             def find_spec(self, name, path=None, target=None):

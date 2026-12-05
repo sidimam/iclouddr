@@ -4,6 +4,25 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-05
+- **0.3.0: ciò che il cloud cancella va da parte, mai perso; elenchi affidabili; conteggi della posta.** Per il Confronto e
+  «Allinea a iCloud» di iCloud Control 3.42 (richiesta di Simone del 5/12/2026).
+  - `pim/cancellati.py` (nuovo): note, promemoria, eventi e contatti cancellati nel cloud vanno in
+    `<base>/.cancellati-da-icloud/<ambito>/<data>/` con `manifest.json` invece di sparire al giro dopo. Note: dall'indice
+    dell'esportazione precedente (allegati copiati). Promemoria: spariti da tutte le liste (spostati non contano); lista vuota
+    sparita salvo rinomina (stesso id). Calendari e contatti: istantanea a hardlink prima di vdirsyncer, confronto dopo un
+    giro riuscito. `ElencoSospetto` se iCloud non dà nessuna nota o lista mentre il NAS ne ha. `pending()` → `da_parte` in
+    `pim-status.json`.
+  - `pim/pim.py`, `pim/accounts_sync.py`: chiamate a `cancellati`; `server_counts()` (IMAP STATUS, non solleva mai) e
+    `/config/inventario/posta-<id>.json` a ogni giro della posta.
+  - `sitecustomize.py`: elenco 2 (`complete`, `errors`, `n_errors`, `ignore`, `meta` con dimensione e data) con gli errori
+    raccolti da `collect_file_for_download`, `DriveNode.get_children` e `collect_download_task` degli album.
+  - **Prove**: `tests/test_cancellati.py` (9 prove, anche l'elenco del Drive con moduli finti). Su dati veri in
+    `iclouddr-sdimambro` con il codice in `/tmp/pimnew` e una copia a parte (`/tmp/pimtest`): primo giro senza nessuna falsa
+    cancellazione (75 note, 9 liste, 1.321 promemoria, 5.620 eventi, 91 contatti); secondo giro con una nota, un promemoria,
+    una lista vuota e un contatto finti tolti: tutti e 4 nei lotti con titolo, id e posto d'origine giusti. Conteggi IMAP di
+    Simone: 103 cartelle, 67.625 messaggi in 20,6 s. Immagine costruita su Unraid (`iclouddr:0.3.0-prova`).
+
 ## 2026-12-04
 - **0.2.17 in produzione** alle 21:27 sui quattro container di casa (template Unraid da 0.2.16 a 0.2.17, backup in
   `/boot/config/plugins/dockerMan/templates-backup-20261204`; immagine da GHCR, tag `v0.2.17`, `738c9a1`). Il giro di note e

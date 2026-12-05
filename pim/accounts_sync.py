@@ -64,6 +64,68 @@ def _mutf7(s):
     return "".join(out)
 
 
+def _list_names(data):
+    """Risposta di IMAP LIST → [(nome con «/» come separatore, nome grezzo da usare nei comandi, flag)]."""
+    out, i = [], 0
+    while i < len(data or []):
+        raw = data[i]
+        if isinstance(raw, tuple):   # nome come letterale IMAP: (intestazione, nome)
+            head, name = raw[0].decode("utf-8", "replace"), raw[1].decode("utf-8", "replace")
+        elif raw is None:
+            i += 1; continue
+        else:
+            head = raw.decode("utf-8", "replace"); name = None
+        mm = re.match(r'\((?P<f>[^)]*)\)\s+(?P<d>"(?:[^"\\]|\\.)*"|NIL)\s*(?P<n>.*)$', head)
+        if not mm:
+            i += 1; continue
+        if name is None:
+            n = mm.group("n").strip()
+            name = re.sub(r'\\(.)', r'\1', n[1:-1]) if n.startswith('"') and n.endswith('"') else n
+        rawname = name
+        delim = mm.group("d").strip('"').replace("\\\\", "\\") if mm.group("d") != "NIL" else ""
+        name = _mutf7(name)
+        if delim and delim != "/":
+            name = name.replace(delim, "/")
+        out.append((name, rawname, mm.group("f")))
+        i += 1
+    return out
+
+
+def server_counts(host, port, user, pw, only=None):
+    """0.3.0, per il Confronto di iCloud Control: quanti messaggi ha ogni cartella SUL SERVER adesso
+    ({cartella: {"messaggi": n, "uidvalidity": v}}), con IMAP STATUS in sola lettura. only = nomi (con «/») da contare;
+    None = tutte le cartelle selezionabili. Una cartella che non risponde manca dal risultato e «completo» è False."""
+    m, res, complete = None, {}, True
+    try:
+        m = imaplib.IMAP4_SSL(host, port, timeout=60)
+        m.login(user, pw)
+        typ, data = m.list()
+        if typ != "OK":
+            return {"completo": False, "cartelle": {}}
+        for name, rawname, flags in _list_names(data):
+            if "\\Noselect" in flags or "\\NonExistent" in flags or (only is not None and name not in only):
+                continue
+            q = '"' + rawname.replace("\\", "\\\\").replace('"', '\\"') + '"'
+            try:
+                typ, st = m.status(q, "(MESSAGES UIDVALIDITY)")
+                txt = (st[0] or b"").decode("utf-8", "replace") if typ == "OK" and st else ""
+                mm = re.search(r"MESSAGES (\d+)", txt); uv = re.search(r"UIDVALIDITY (\d+)", txt)
+                if not mm:
+                    complete = False; continue
+                res[name] = {"messaggi": int(mm.group(1)), "uidvalidity": int(uv.group(1)) if uv else None}
+            except Exception:
+                complete = False
+        return {"completo": complete, "cartelle": res}
+    except Exception as e:
+        return {"completo": False, "cartelle": res, "errore": f"{type(e).__name__}: {str(e)[:200]}"}
+    finally:
+        try:
+            if m is not None:
+                m.logout()
+        except Exception:
+            pass
+
+
 def _imap_folders(host, port, user, pw):
     """Cartelle che il server ha ADESSO, con «/» come separatore (come le vede mbsync). None se l'elenco non riesce.
     0.2.13: mbsync con Patterns * prende anche le cartelle che esistono solo nella copia locale; se una cartella viene
@@ -184,7 +246,19 @@ CopyArrivalDate yes
         if rc != 0:
             raise RuntimeError("mbsync: " + " ".join(out.strip().splitlines()[-3:])[:300])
         n = sum(len(fs) for _, _, fs in os.walk(dest) if fs) if os.path.isdir(dest) else 0
-        return {"messaggi": n}
+        # 0.3.0: quanti messaggi ha il server per cartella (STATUS, sola lettura), per il Confronto di iCloud Control.
+        # Le cartelle escluse (Junk…) si contano lo stesso: il Confronto le mostra come «escluse», non come mancanti.
+        sc = server_counts(host, port, acc["email"], acc["password"], only={_mutf7(allm.strip(chr(34)))} if acc["type"] == "gmail" else None)
+        sc["when"] = __import__("time").time()
+        try:
+            inv = os.path.join(os.path.dirname(STATE.rstrip("/")), "inventario")
+            os.makedirs(inv, exist_ok=True)
+            with open(os.path.join(inv, f"posta-{acc['id']}.json.tmp"), "w", encoding="utf-8") as f:
+                json.dump({**sc, "account": acc["id"], "dest": dest, "esclusi": acc.get("exclude", [])}, f, ensure_ascii=False)
+            os.replace(os.path.join(inv, f"posta-{acc['id']}.json.tmp"), os.path.join(inv, f"posta-{acc['id']}.json"))
+        except OSError:
+            pass
+        return {"messaggi": n, "server": sum(v["messaggi"] for v in sc["cartelle"].values()), "server_completo": sc["completo"]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -225,11 +299,20 @@ path = "{dest}/"
 fileext = "{ext}"
 """)
         env = {**os.environ, "HOME": tmp}
-        rc, out = _run(["sh", "-c", f'yes | {VDIR} -c "{cfg}" discover && {VDIR} -c "{cfg}" metasync; {VDIR} -c "{cfg}" sync'], timeout=3600, env=env)
+        # 0.3.0: istantanea a hardlink prima del giro; ciò che il server ha cancellato non sparisce, va in
+        # .cancellati-da-icloud accanto a Calendario/Contatti (cancellati.py). Con un giro fallito non si conclude nulla.
+        import cancellati as C
+        base = os.path.dirname(dest.rstrip("/"))
+        snap = C.snapshot(dest, base, kind, ext)
+        rc = 1
+        try:
+            rc, out = _run(["sh", "-c", f'yes | {VDIR} -c "{cfg}" discover && {VDIR} -c "{cfg}" metasync; {VDIR} -c "{cfg}" sync'], timeout=3600, env=env)
+        finally:
+            gone = C.after_sync(dest, base, kind, ext, snap, rc == 0)
         if rc != 0:
             raise RuntimeError(f"vdirsyncer {kind}: " + " ".join(out.strip().splitlines()[-3:])[:300])
         n = sum(1 for _, _, fs in os.walk(dest) for x in fs if x.endswith(ext))
-        return n
+        return n, gone
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -239,7 +322,7 @@ def sync_calendar(acc, base):
     res = {}
     url = acc.get("caldav") or PRESETS.get(acc["type"], {}).get("caldav")
     if url and acc.get("password"):
-        res["eventi"] = _vdir(acc, "cal", url, dest, ".ics")
+        res["eventi"], res["cancellati"] = _vdir(acc, "cal", url, dest, ".ics")
     links = [u for u in acc.get("ics", []) if u.strip()]
     if links:
         os.makedirs(os.path.join(dest, "Link ICS"), exist_ok=True)
@@ -263,4 +346,5 @@ def sync_contacts(acc, base):
         raise RuntimeError(f"contatti non disponibili per gli account {acc['type']}: manca l'indirizzo CardDAV")
     if not acc.get("password"):
         raise RuntimeError("manca la password per app")
-    return {"contatti": _vdir(acc, "card", url.format(email=acc["email"]), os.path.join(base, "Contatti"), ".vcf")}
+    n, gone = _vdir(acc, "card", url.format(email=acc["email"]), os.path.join(base, "Contatti"), ".vcf")
+    return {"contatti": n, "cancellati": gone}

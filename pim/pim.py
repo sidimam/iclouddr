@@ -9,6 +9,8 @@ Gira dentro il container iclouddr accanto al programma originale (mandarons/iclo
 - Promemoria: CloudKit via pyicloud → <dest>/Promemoria/<lista>.json (tutti i campi, dalla 0.2.17 anche il colore della lista)
   e <lista>.md (da leggere).
 - Stato dell'ultimo giro in /config/pim-status.json (lo legge iCloud Control).
+- Dalla 0.3.0 ciò che il cloud ha cancellato (note, promemoria, eventi, contatti) non sparisce dal NAS: va in
+  <base>/.cancellati-da-icloud/ (cancellati.py), in attesa di «Allinea a iCloud» in iCloud Control.
 - Account (dalla 0.2): posta, calendario e contatti di iCloud, Gmail, Outlook o altro IMAP, da /config/pim-accounts.json
   (lo scrive iCloud Control), ognuno in <persona>/<etichetta>/ — vedi accounts_sync.py. Serve il mount /icloud/persona
   (la cartella della persona, es. /mnt/user/documents/Luca).
@@ -106,6 +108,16 @@ def export_notes(api, dest, shared=(set(), set())):
             failed.append({**entry, "error": f"{type(e).__name__}: {str(e)[:200]}"})
     write_atomic(os.path.join(stage, "indice.json"), json.dumps({"note": index, "protette": locked, "errori": failed},
                                                                ensure_ascii=False, indent=1))
+    # 0.3.0: le note che non sono più su iCloud non spariscono con la cartella vecchia: vanno in .cancellati-da-icloud
+    # (cancellati.py), da dove iCloud Control le porta nel cestino quando lo si chiede. Le note protette e quelle non
+    # esportate ci sono ancora su iCloud, quindi contano come presenti. Un elenco vuoto contro una copia piena ferma tutto.
+    import cancellati as C
+    alive = {e["id"] for e in index + locked + failed}
+    try:
+        gone = C.notes_removed(out, alive, dest) if os.path.isdir(out) else 0
+    except C.ElencoSospetto:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
     # Sostituisce la cartella intera solo a giro riuscito: chi legge non vede mai un'esportazione a metà.
     old = out + ".old"
     if os.path.exists(old):
@@ -114,7 +126,7 @@ def export_notes(api, dest, shared=(set(), set())):
         os.replace(out, old)
     os.replace(stage, out)
     shutil.rmtree(old, ignore_errors=True)
-    return {"note": len(index), "protette": len(locked), "errori": len(failed),
+    return {"note": len(index), "protette": len(locked), "errori": len(failed), "cancellate": gone,
             "condivise": [e["file"] for e in index if e.get("shared")]}
 
 
@@ -174,7 +186,7 @@ def export_reminders(api, dest, shared=set()):
     os.makedirs(out, exist_ok=True)
     r = api.reminders
     lists = retry(lambda: list(r.lists()))
-    total, done = 0, set()
+    total, done, fetched = 0, set(), []
     for l in lists:
         title = getattr(l, "title", None) or getattr(l, "name", None) or l.id
         items = retry(lambda: list(r.reminders(l.id)))
@@ -188,6 +200,12 @@ def export_reminders(api, dest, shared=set()):
                 except Exception:
                     pass
             rows.append(d)
+        fetched.append((l, title, rows))
+    # 0.3.0: prima di riscrivere i JSON, i promemoria e le liste che non sono più su iCloud vanno in .cancellati-da-icloud
+    import cancellati as C
+    new_lists = {safe(t, "Lista"): {"id": l.id, "ids": {d.get("id") for d in rows if d.get("id")}} for l, t, rows in fetched}
+    gone = C.reminders_removed(out, new_lists, dest)
+    for l, title, rows in fetched:
         total += len(rows)
         name = safe(title, "Lista")
         done.add(name)
@@ -204,10 +222,11 @@ def export_reminders(api, dest, shared=set()):
             if d.get("desc"):
                 md.append("  " + str(d["desc"]).replace("\n", "\n  "))
         write_atomic(os.path.join(out, name + ".md"), "\n".join(md) + "\n")
-    for f in os.listdir(out):   # liste cancellate su iCloud
+    for f in os.listdir(out):   # resti di liste sparite che cancellati.py non ha potuto leggere (JSON rotto)
         if os.path.splitext(f)[0] not in done and f.endswith((".json", ".md")):
             os.remove(os.path.join(out, f))
-    return {"liste": len(lists), "promemoria": total, "condivise": [getattr(l, "title", None) or l.id for l in lists if l.id in shared]}
+    return {"liste": len(lists), "promemoria": total, "cancellati": gone,
+            "condivise": [getattr(l, "title", None) or l.id for l in lists if l.id in shared]}
 
 
 def load_status():
@@ -269,6 +288,8 @@ def run_account(acc, what):
             step("calendar", "calendario", lambda: A.sync_calendar(acc, base))
         if what & {"dav", "card"} and acc.get("contacts"):
             step("contacts", "contatti", lambda: A.sync_contacts(acc, base))
+        import cancellati as C
+        rec["da_parte"] = C.pending(base)
         for k in ("mail", "calendar", "contacts"):   # servizio spento nel frattempo: niente errore vecchio
             if k in errs and not (acc.get(k) or (k == "calendar" and acc.get("ics"))):
                 errs.pop(k)
@@ -329,6 +350,8 @@ def run_once():
         sh.update(note=status["note"].pop("condivise", []), liste=status["promemoria"].pop("condivise", []), when=time.time())
         status["condivisi"] = sh
         log(f"promemoria esportati: {status['promemoria']}")
+        import cancellati as C
+        status["da_parte"] = C.pending(DEST)   # 0.3.0: cancellati da iCloud e tenuti da parte, in attesa di «Allinea»
         status["ok"] = True
     except Exception as e:
         status["error"] = f"{type(e).__name__}: {str(e)[:300]}"
