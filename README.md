@@ -31,9 +31,9 @@ Per chi parte da zero, con il proprio Apple ID e le proprie cartelle:
 
 ## Come funziona
 
-- L'immagine parte da una versione **fissata per digest** di `mandarons/icloud-drive` (oggi 2.3.0) e ne lascia intatti codice
+- L'immagine parte da una versione **fissata per digest** di `mandarons/icloud-drive` (oggi 2.4.0; dalla 0.3.2 anche `apk upgrade` a ogni build) e ne lascia intatti codice
   e avvio: `pim-entrypoint.sh` lancia il modulo PIM in background e poi passa il controllo, invariato, all'avvio originale.
-- Il PIM ha un **ambiente Python suo** (`/opt/pim/venv`, `pyicloud==2026.10.1`), separato da quello di iclouddr.
+- Il PIM ha un **ambiente Python suo** (`/opt/pim/venv`, `pyicloud==2026.11.2`, `vdirsyncer==0.21.0`), separato da quello di iclouddr.
 - Il PIM è un **processo separato**: se termina viene riavviato dopo 60 s, e Drive e Foto continuano comunque.
 - **Sessione Apple**: la stessa di iclouddr. A ogni giro il PIM ne fa una copia in `/tmp` (aggiungendo il file `….cookiejar`
   che si aspetta pyicloud) e lavora su quella, così non riscrive mai `/config/session_data`. Nessun secondo 2FA: quando la

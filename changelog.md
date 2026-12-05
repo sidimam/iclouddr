@@ -5,6 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-05
+- **0.3.2: immagini aggiornate (passo 1 del piano di sicurezza del 5/12/2026, ok di Simone).** Base
+  `mandarons/icloud-drive:2.4.0` fissata per digest (`sha256:023124ef…`): limite di tempo sugli elenchi CloudKit, pulizia
+  che salta un file bloccato invece di fermarsi, copie modificate delle foto duplicate con il loro nome (gli originali non
+  cambiano nome). `apk upgrade` a ogni build (Alpine 3.24.4: busybox 1.37.0-r32, OpenSSL 3.5.10), PIM con
+  `pyicloud==2026.11.2` e `vdirsyncer==0.21.0` (la 0.21.1 del changelog upstream non è su PyPI). File: `Dockerfile`,
+  README, wiki (Architecture, Changelog).
+  - **Prove**: i 6 ganci di `sitecustomize.py` si attaccano ai moduli 2.4.0 (verificato nell'immagine); Trivy HIGH/CRITICAL
+    da 12 a 0 (resta setuptools 70.3.0, falso positivo: è solo nella SBOM che pip porta per le sue librerie interne);
+    immagine costruita su Unraid e messa su `iclouddr-dmanieri` (12:40): Drive 123 file `complete: true` come prima,
+    foto senza nessun file riscaricato, PIM completo senza errori né false cancellazioni (99 note, 362 promemoria,
+    3.216 messaggi, 5.165 eventi, 552 contatti).
 - **0.3.1 in produzione, verificata (12:20).** Primi giri del Drive con la 0.3.1: Daniela 123 file e Maria 1.041 file con
   `complete: true`, `n_errors` 4 e `incomplete_paths` = le 4 cartelle `Passwords/<persona>` condivise da Simone (solo quelle
   restano «da verificare»). Il Drive di Sofia impiega 1,5–3 ore a giro (era così anche prima): il suo elenco 0.3.1 arriva al

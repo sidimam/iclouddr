@@ -1,14 +1,17 @@
 # iclouddr: mandarons/icloud-drive (Drive e Foto, invariato) + modulo PIM (note e promemoria; poi posta, calendario,
 # contatti). Il programma originale si avvia come sempre; il PIM gira accanto come processo separato e, se si guasta,
 # Drive e Foto continuano. Versione di partenza fissata per digest: gli aggiornamenti si provano prima (vedi README).
-ARG BASE=mandarons/icloud-drive:2.3.0@sha256:a352dd8a9e5b371d1f1f1c8fce886a2b88836204d0d857a2cd4474f505a60763
+ARG BASE=mandarons/icloud-drive:2.4.0@sha256:023124ef89a962c86f9798fdc3761d22f9e9e98b252cadccfd8d02dfcca20b7a
 FROM ${BASE}
 LABEL org.opencontainers.image.source="https://github.com/sidimam/iclouddr" \
       org.opencontainers.image.description="mandarons/icloud-drive + modulo PIM (note, promemoria) per Unraid"
 # Ambiente Python separato da quello di iclouddr: un aggiornamento dell'uno non rompe le librerie dell'altro.
-RUN apk add --no-cache isync \
+# 0.3.2: apk upgrade = ultime correzioni di sicurezza di Alpine sopra la base (busybox, OpenSSL…), a ogni build.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache isync \
  && python3 -m venv /opt/pim/venv \
- && /opt/pim/venv/bin/pip install --no-cache-dir pyicloud==2026.10.1 vdirsyncer==0.19.3 \
+ && /opt/pim/venv/bin/pip install --no-cache-dir --upgrade pip \
+ && /opt/pim/venv/bin/pip install --no-cache-dir pyicloud==2026.11.2 vdirsyncer==0.21.0 \
  && /opt/pim/venv/bin/python -c "import pyicloud.services.notes, pyicloud.services.reminders" \
  && mbsync --version && /opt/pim/venv/bin/vdirsyncer --version
 COPY pim/ /opt/pim/
