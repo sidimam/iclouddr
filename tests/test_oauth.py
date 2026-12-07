@@ -276,6 +276,42 @@ class TestGoogleDrive(Base):
         self.assertIn((GG.DR + "/files/a1/export", {"mimeType": GG.EXPORT["application/vnd.google-apps.document"][0]}), presi)
         self.assertFalse(any("s1" in u for u, _p in presi))
 
+    def test_troppo_grande_e_avviso_non_errore(self):
+        """0.4.3: il 403 «too large to be exported» di Google è un avviso con i dettagli del file, il giro resta riuscito;
+        un errore diverso fa ancora fallire il giro."""
+        self.f.get(GG.DR + "/files/root", {"id": "ROOT"})
+        self.f.get(GG.DR + "/files", {"files": [
+            {"id": "F", "name": "Scuola", "mimeType": GG.FOLDER, "parents": ["ROOT"]},
+            {"id": "big", "name": "Tesina", "mimeType": "application/vnd.google-apps.document", "parents": ["F"],
+             "createdTime": "2025-03-04T10:00:00.000Z", "modifiedTime": "2026-01-02T00:00:00Z", "size": "52428800",
+             "webViewLink": "https://docs.google.com/document/d/big/edit"},
+            {"id": "ok", "name": "Note", "mimeType": "application/vnd.google-apps.document", "parents": ["ROOT"], "modifiedTime": "x"}]})
+        def scarica(tok, url, path, params=None):
+            if "/big/" in url:
+                raise O.HTTPErrore(403, "HTTP 403 403: This file is too large to be exported.")
+            S.scrivi(path, b"x")
+        orig = O.scarica; O.scarica = scarica
+        try:
+            r = GG.drive(acc("google"), self.base, print, FintoToken("google"))
+        finally:
+            O.scarica = orig
+        self.assertEqual((r["file"], r["scaricati"], r["troppo_grandi"]), (2, 1, 1))
+        a = r["avvisi"][0]
+        self.assertEqual((a["tipo"], a["nome"], a["percorso"], a["file"], a["dimensione"], a["formato"]),
+                         ("troppo_grande", "Tesina", "Scuola", "Tesina.docx", 52428800, "docx"))
+        self.assertEqual(a["creato"], "2025-03-04T10:00:00.000Z")
+        self.assertTrue(a["link"].startswith("https://docs.google.com/"))
+        # un errore vero resta un errore, e dice quanti erano solo troppo grandi
+        def rotto(tok, url, path, params=None):
+            raise O.HTTPErrore(403, "HTTP 403 403: This file is too large to be exported.") if "/big/" in url else O.HTTPErrore(500, "HTTP 500")
+        shutil.rmtree(os.environ["PIM_STATE"], ignore_errors=True)
+        O.scarica = rotto
+        try:
+            with self.assertRaisesRegex(RuntimeError, "1 file non scaricati.*altri 1 troppo grandi"):
+                GG.drive(acc("google"), self.base, print, FintoToken("google"))
+        finally:
+            O.scarica = orig
+
 
 class TestContattiGoogle(Base):
     """0.4.2: People API in sola lettura al posto di CardDAV (che vuole il permesso di scrittura)."""

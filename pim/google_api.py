@@ -82,7 +82,7 @@ def drive(acc, base, log, tok):
     sp, st = _state(acc, "google-drive.json"); fatti = st.setdefault("file", {})
     root = O.call(tok, f"{DR}/files/root", params={"fields": "id"})["id"]
     items = {f["id"]: f for f in _google_pages(tok, f"{DR}/files", {"q": "trashed=false", "spaces": "drive", "pageSize": 1000,
-             "fields": "nextPageToken,files(id,name,mimeType,parents,md5Checksum,modifiedTime,size)"}, "files")}
+             "fields": "nextPageToken,files(id,name,mimeType,parents,md5Checksum,modifiedTime,createdTime,size,quotaBytesUsed,webViewLink)"}, "files")}
     # nomi uguali nella stessa cartella (Drive lo permette): «nome (2).ext» in ordine di id, stabile da un giro all'altro
     nomi = {}
     per_cartella = {}
@@ -103,7 +103,7 @@ def drive(acc, base, log, tok):
         up = parti((f.get("parents") or [None])[0], depth + 1)
         return None if up is None else up + [nomi[fid]]
 
-    scaricati = spostati = saltati = errori = nfile = 0; primo = ""
+    scaricati = spostati = saltati = errori = nfile = 0; primo = ""; avvisi = []
     for fid, f in items.items():
         p = parti(fid)
         if p is None:
@@ -133,13 +133,43 @@ def drive(acc, base, log, tok):
                 os.utime(path, (m, m))
             fatti[fid] = {"t": f.get("modifiedTime"), "rel": rel}; scaricati += 1
         except Exception as e:
-            errori += 1; primo = primo or f"{rel}: {e}"
+            if troppo_grande(e):   # 0.4.3: limite di Google, non un guasto: avviso giallo in iCloud Control con i dettagli del file
+                avvisi.append(_avviso(f, p))
+            else:
+                errori += 1; primo = primo or f"{rel}: {e}"
         if (scaricati + 1) % 100 == 0:
             _save(sp, st)
     _save(sp, st)
     if errori:
-        raise RuntimeError(f"{errori} file non scaricati (gli altri sì), per esempio {primo[:200]}")
-    return {"file": nfile, "scaricati": scaricati, "spostati": spostati, "non_file": saltati}
+        raise RuntimeError(f"{errori} file non scaricati (gli altri sì), per esempio {primo[:200]}"
+                           + (f"; altri {len(avvisi)} troppo grandi da esportare" if avvisi else ""))
+    out = {"file": nfile, "scaricati": scaricati, "spostati": spostati, "non_file": saltati}
+    if avvisi:
+        out["avvisi"] = sorted(avvisi, key=lambda a: (a["percorso"].lower(), a["nome"].lower()))[:MAX_AVVISI]
+        out["troppo_grandi"] = len(avvisi)
+    return out
+
+
+# 0.4.3: Google esporta i suoi documenti (Documenti, Fogli, Presentazioni) solo fino a 10 MB di file convertito: oltre, l'export
+# risponde 403 «This file is too large to be exported» (motivo exportSizeLimitExceeded). Non è un errore del giro né si risolve
+# riprovando: il file va diviso o scaricato a mano. Il giro resta riuscito e il file finisce in «avvisi» (nome, percorso nel Drive,
+# date, dimensione, link), che iCloud Control mostra come avviso giallo nella campanella.
+MAX_AVVISI = 200
+
+
+def troppo_grande(e):
+    t = str(e).lower()
+    return getattr(e, "status", None) == 403 and ("too large" in t or "exportsizelimitexceeded" in t)
+
+
+def _avviso(f, parti_percorso):
+    try:
+        size = int(f.get("size") or f.get("quotaBytesUsed") or 0) or None
+    except (TypeError, ValueError):
+        size = None
+    return {"tipo": "troppo_grande", "nome": f.get("name", ""), "percorso": "/".join(parti_percorso[:-1]),
+            "file": parti_percorso[-1] if parti_percorso else "", "creato": f.get("createdTime"), "modificato": f.get("modifiedTime"),
+            "dimensione": size, "formato": EXPORT.get(f.get("mimeType"), ("", ""))[1].lstrip("."), "link": f.get("webViewLink", "")}
 
 
 # ---- calendari e contatti con le API in sola lettura (0.4.2) -----------------------------------------------------------

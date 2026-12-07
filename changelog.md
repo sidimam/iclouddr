@@ -4,6 +4,19 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-07
+- **0.4.3: i documenti Google troppo grandi da esportare sono un avviso, non un errore** (Simone: «l'avviso in allegato va
+  trattato come alert giallo e che spiega quali sono esattamente i file che non riesce a scaricare perchè troppo grandi (metti
+  nome file, percorso, data creazione, dimensione file)»). Google esporta Documenti, Fogli e Presentazioni solo fino a 10 MB di
+  file convertito e oltre risponde 403 «This file is too large to be exported»: il Drive di Sofia andava in errore per 2 file.
+  Ora `pim/google_api.py` (`drive`) chiede anche `createdTime`, `quotaBytesUsed` e `webViewLink`, mette quei file in
+  `drive.avvisi` (nome, percorso nel Drive, file esportato, creato, modificato, dimensione, formato, link; al massimo 200) con
+  `drive.troppo_grandi` e il giro resta riuscito; iCloud Control 3.50.0 li mostra come avviso giallo. Un errore diverso fa
+  ancora fallire il giro e dice quanti erano solo troppo grandi. Prove: `tests/test_oauth.py`
+  (`test_troppo_grande_e_avviso_non_errore`) OK nell'immagine 0.4.2; i 3 errori di `test_cancellati.ElencoDrive` sono gli
+  stessi sul commit precedente (serve il pacchetto `src` di icloud-drive, che le prove non trovano). Commit locale, non ancora
+  pubblicato.
+
 ## 2026-12-05
 - **0.4.2: calendari e contatti di Gmail con OAuth di nuovo copiati (ok di Simone: «ok procedi.»).** Con la 0.4.0/0.4.1 ogni
   calendario Google dava `HTTP 403` e i contatti «insufficient authentication scopes», per Simone e per Sofia, anche con tutti
