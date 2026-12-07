@@ -5,6 +5,11 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **0.4.3 in produzione** alle 09:06 sui quattro container (template Unraid da 0.4.2 a 0.4.3, copie in
+  `/boot/config/plugins/dockerMan/templates-backup-20261207`; tag `v0.4.3`, revisione `d3dcdeb`). Giro del Drive di Sofia
+  chiesto alle 09:17: 71 file, nessun errore, 1 avviso (una Presentazione Google del 2021, senza dimensione: Google non la dà
+  per i suoi documenti nativi); iCloud Control 3.51.1 lo mostra giallo. README (sezione OAuth) e wiki (Changelog, Mail,
+  calendars and contacts) aggiornati.
 - **0.4.3: i documenti Google troppo grandi da esportare sono un avviso, non un errore** (Simone: «l'avviso in allegato va
   trattato come alert giallo e che spiega quali sono esattamente i file che non riesce a scaricare perchè troppo grandi (metti
   nome file, percorso, data creazione, dimensione file)»). Google esporta Documenti, Fogli e Presentazioni solo fino a 10 MB di

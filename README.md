@@ -213,6 +213,10 @@ Registrazione delle app (una volta sola): `docs/oauth-registrazione.md` nel repo
 - Posta e file non si cancellano mai dal NAS (un file spostato su One Drive o Drive si sposta anche qui); calendari e
   contatti seguono il server e ciò che sparisce va in `.cancellati-da-icloud/` come per iCloud. Un calendario che non si legge
   (festività, compleanni) non ferma gli altri e non perde nulla.
+- Documenti Google troppo grandi (0.4.3): Google esporta Documenti, Fogli e Presentazioni solo fino a 10 MB di file
+  convertito e oltre risponde 403 «too large to be exported». Quei file restano solo su Google Drive e il giro resta riuscito:
+  `pim-status.json` li elenca in `accounts.<id>.drive.avvisi` (nome, percorso, file esportato, creato, modificato, dimensione
+  quando Google la indica, formato, link) con il totale in `troppo_grandi`. iCloud Control ≥ 3.50 li mostra come avviso giallo.
 - Frequenza: posta `PIM_MAIL_INTERVAL`, calendari `PIM_DAV_INTERVAL`, contatti `PIM_CONTACTS_INTERVAL`, One Drive, OneNote e
   Google Drive `PIM_DRIVE_INTERVAL` (3600 s). Solo libreria standard di Python: nessun pacchetto nuovo nell'immagine.
 
