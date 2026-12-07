@@ -5,6 +5,18 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
+- **0.4.4: i nomi di file dal cloud non escono più dalla cartella** (punto 7 dell'audit del 5/12, ancora aperto nella verifica
+  del 7/12; Simone dalla sessione Smart Home: «implementare security posture in icloud control + iclouddr»).
+  mandarons/icloud-drive costruisce i percorsi con `os.path.join(cartella, unquote(nome))` in `drive_folder_processing`,
+  `drive_parallel_download`, `sync_drive`, `migration_check` e `photo_path_utils`: un nome con `%2F` o `..%2F` (per esempio un
+  file messo da un altro in una cartella condivisa) diventava `../../x` e si scriveva fuori dalla cartella della persona.
+  `sitecustomize.py` sostituisce `unquote` di quei moduli con `nome_sicuro()`: stessa decodifica, `/` → `∕` (U+2215), carattere
+  nullo tolto, `.` e `..` → `_.` e `_..`. Anche l'elenco di iCloud e i metadati usano la stessa funzione, così i nomi coincidono
+  con i file scritti. Blocco sempre attivo, anche con `ICLOUDDR_ELENCO=0`. I due finder di `sitecustomize` ora si ignorano a
+  vicenda (`_iclouddr`): caricato due volte (immagine + prova) andava in ricorsione infinita, ed era la causa dei 3 errori di
+  `test_cancellati.ElencoDrive` che davo per «già presenti». Prove: `tests/test_nomi.py` (nuovo: casi di nomi pericolosi e i
+  moduli veri di mandarons nell'immagine), tutte le 36 prove OK nell'immagine 0.4.3 con il `sitecustomize.py` nuovo montato al
+  posto di quello installato.
 - **0.4.3 in produzione** alle 09:06 sui quattro container (template Unraid da 0.4.2 a 0.4.3, copie in
   `/boot/config/plugins/dockerMan/templates-backup-20261207`; tag `v0.4.3`, revisione `d3dcdeb`). Giro del Drive di Sofia
   chiesto alle 09:17: 71 file, nessun errore, 1 avviso (una Presentazione Google del 2021, senza dimensione: Google non la dà

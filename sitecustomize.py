@@ -57,6 +57,54 @@ try:
 except Exception:
     pass
 
+# 0.4.4 (punto 7 dell'audit del 5/12/2026): mandarons/icloud-drive costruisce i percorsi locali con
+# os.path.join(cartella, unquote(nome)) in cartelle, file e foto. Un nome che contiene «%2F» o «..%2F» (per esempio un file
+# messo da un altro in una cartella condivisa) diventava «../../x» e si scriveva fuori dalla cartella della persona.
+# Qui «unquote» di quei moduli diventa nome_sicuro(): stessa decodifica, ma «/» diventa «∕» (U+2215, si legge uguale), il
+# carattere nullo sparisce e «.» o «..» diventano «_.» e «_..». Sempre attivo, anche con ICLOUDDR_ELENCO=0.
+nome_sicuro, _NOMI = None, ()
+try:
+    import sys as _sys0, importlib.abc as _iabc0
+    from urllib.parse import unquote as _uq0
+
+    def nome_sicuro(s, *a, **k):
+        n = _uq0(s, *a, **k)
+        if not isinstance(n, str):
+            return n
+        n = n.replace("/", "\u2215").replace("\x00", "")
+        return "_" + n if n in (".", "..") else n
+
+    _NOMI = ("src.drive_folder_processing", "src.drive_parallel_download", "src.sync_drive", "src.migration_check",
+             "src.photo_path_utils")
+
+    class _NomiFinder(_iabc0.MetaPathFinder):
+        _iclouddr = True   # i nostri finder non si cercano a vicenda (sarebbe una ricorsione infinita)
+
+        def find_spec(self, name, path=None, target=None):
+            if name not in _NOMI:
+                return None
+            spec = None
+            for f in _sys0.meta_path:
+                if not getattr(f, "_iclouddr", False) and hasattr(f, "find_spec"):
+                    spec = f.find_spec(name, path, target)
+                    if spec:
+                        break
+            if not spec or not spec.loader:
+                return None
+            orig_exec = spec.loader.exec_module
+
+            def exec_module(module, _o=orig_exec):
+                _o(module)
+                if hasattr(module, "unquote"):
+                    module.unquote = nome_sicuro
+
+            spec.loader.exec_module = exec_module
+            return spec
+
+    _sys0.meta_path.insert(0, _NomiFinder())
+except Exception:   # non deve mai impedire l'avvio di iclouddr
+    nome_sicuro = None
+
 # 0.2.9: elenco di cosa c'è su iCloud, per l'icona «su iCloud / solo sul NAS» di iCloud Control. A fine giro iclouddr sa già
 # quali file locali corrispondono a elementi presenti su iCloud: sync_drive li restituisce, sync_photos li raccoglie nel set
 # «files» che passa a _sync_albums_by_configuration. Qui si avvolgono le due funzioni quando il modulo viene importato (il
@@ -134,7 +182,7 @@ try:
             try:
                 import unicodedata
                 from urllib.parse import unquote
-                return unicodedata.normalize("NFC", os.path.join(str(destination_path), unquote(str(getattr(item, "name", "")))))
+                return unicodedata.normalize("NFC", os.path.join(str(destination_path), (nome_sicuro or unquote)(str(getattr(item, "name", "")))))
             except Exception:
                 return None
 
@@ -153,7 +201,7 @@ try:
                     if files is not None and len(files) > n0:
                         import unicodedata
                         from urllib.parse import unquote
-                        lf = unicodedata.normalize("NFC", os.path.join(destination_path, unquote(item.name)))
+                        lf = unicodedata.normalize("NFC", os.path.join(destination_path, (nome_sicuro or unquote)(item.name)))
                         dm = getattr(item, "date_modified", None)
                         _META[lf] = [getattr(item, "size", None), dm.timestamp() if hasattr(dm, "timestamp") else None]
                 except Exception:
@@ -234,12 +282,14 @@ try:
                  "src.drive_sync_directory": _wrap_drive_dir, "src.album_sync_orchestrator": _wrap_album}
 
         class _ElencoFinder(_iabc.MetaPathFinder):
+            _iclouddr = True
+
             def find_spec(self, name, path=None, target=None):
                 if name not in _WRAP:
                     return None
                 spec = None
                 for f in _sys.meta_path:
-                    if f is not self and hasattr(f, "find_spec"):
+                    if not getattr(f, "_iclouddr", False) and hasattr(f, "find_spec"):
                         spec = f.find_spec(name, path, target)
                         if spec:
                             break
@@ -249,6 +299,8 @@ try:
 
                 def exec_module(module, _o=orig_exec, _n=name):
                     _o(module)
+                    if nome_sicuro and _n in _NOMI and hasattr(module, "unquote"):   # 0.4.4: src.sync_drive passa di qui
+                        module.unquote = nome_sicuro
                     try:
                         _WRAP[_n](module)
                     except Exception:
