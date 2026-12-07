@@ -5,7 +5,7 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-07
-- **0.4.4: i nomi di file dal cloud non escono più dalla cartella** (punto 7 dell'audit del 5/12, ancora aperto nella verifica
+- **0.4.4 (in produzione su tutti e 4 dalle 09:33, tag v0.4.4, revisione `bb21601`; prova nel container: `unquote("..%2F..%2Fetc")` → `..∕..∕etc`): i nomi di file dal cloud non escono più dalla cartella** (punto 7 dell'audit del 5/12, ancora aperto nella verifica
   del 7/12; Simone dalla sessione Smart Home: «implementare security posture in icloud control + iclouddr»).
   mandarons/icloud-drive costruisce i percorsi con `os.path.join(cartella, unquote(nome))` in `drive_folder_processing`,
   `drive_parallel_download`, `sync_drive`, `migration_check` e `photo_path_utils`: un nome con `%2F` o `..%2F` (per esempio un

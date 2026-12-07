@@ -116,6 +116,16 @@ niente) e scrive `/config/inventario/posta-<account>.json` (`completo`, `cartell
 Control lo confronta con la copia Maildir: un messaggio cancellato dal server ha già il flag `T` (mbsync con `Expunge None`),
 una cartella che il server non ha più va confermata da due conteggi completi di fila.
 
+## Nomi di file che restano nella cartella (0.4.4)
+
+iCloud dà i nomi dei file codificati come in un URL e mandarons li decodifica con `unquote` prima di comporre il percorso
+locale: un nome come `..%2F..%2Fx` diventava `../../x` e il file poteva finire fuori dalla cartella della persona (punto 7
+della verifica di sicurezza del 7/12/2026). Dalla 0.4.4 `sitecustomize.py` sostituisce `unquote` nei moduli che compongono i
+percorsi (`src.drive_folder_processing`, `src.drive_parallel_download`, `src.sync_drive`, `src.migration_check`,
+`src.photo_path_utils`) con `nome_sicuro`: la `/` decodificata diventa `∕` (U+2215, che si legge uguale), il byte nullo sparisce
+e un nome che è solo `.` o `..` diventa `_.`/`_..`. Lo stesso vale per i nomi scritti nell'elenco di cosa c'è su iCloud. I nomi
+normali non cambiano, quindi nessun file viene riscaricato. iCloud Control ≥ 3.52 lo conta nel livello di sicurezza.
+
 ## Avvio senza chown dei mount (0.2.11)
 
 L'avvio originale fa `chown -R abc:abc /icloud` quando la cartella `/icloud` del container non è di abc, cioè ogni volta
