@@ -4,6 +4,28 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-11
+- **0.4.5 (non pubblicata, commit locale): FN dei contatti iCloud completato come lo mostra l'iPhone.** iCloud manda molti
+  contatti con `FN:` vuoto e il nome solo in `N:`; vdirsyncer li copiava così, e il Raccoglitore di famiglia (fino alla
+  0.2.77, che legge FN e poi ORG) aveva fatto di tutti i compagni di una scuola un'unica scheda con il nome della scuola.
+  La 0.2.78 del Raccoglitore legge già N: questa correzione serve per coerenza e per gli altri programmi che leggono i `.vcf`.
+  Nuovo `pim/vcard.py`: FN vuoto o mancante diventa «Prefisso Nome Secondo Cognome Suffisso» da N, altrimenti il primo
+  campo pieno di ORG; un FN pieno non si tocca, il resto del vCard resta identico (righe, ordine, a capo, gruppo e parametri
+  di FN), riga piegata a 75 byte, vCard 2.1 quoted-printable lasciati stare. Nuovo `pim/vdir.py`: avvia vdirsyncer con
+  `upload`/`update` dello storage locale `.vcf` che passano da `completa_fn` (calendari e server invariati; lo stato di
+  vdirsyncer tiene l'hash di iCloud e l'etag del file scritto, quindi il giro dopo non vede cambi). `pim/accounts_sync.py`:
+  `VDIR` passa da `vdir.py`; dopo un giro dei contatti riuscito `vcard.ripara_cartella` completa i file già sul NAS sul
+  posto, con lo stesso inode e la stessa data di modifica (l'etag di vdirsyncer è `mtime;inode`, il server è in sola
+  lettura: così non ci sono aggiornamenti né conflitti al giro dopo; un file con più hardlink si salta). Vale anche per i
+  contatti Gmail via CardDAV con password; quelli via OAuth (Google, Microsoft) avevano già un FN composto.
+  Prove: `tests/test_vcard.py` (nuovo, dati sintetici: 18 casi, fra cui vdirsyncer vero con server finto in sola lettura,
+  aggiornamento dal server, giro successivo senza copie né conflitti, file vecchi riparati senza che vdirsyncer li veda
+  cambiati); nell'immagine 0.4.4 con i file nuovi montati: `python3` 54 OK (3 saltate, senza vdirsyncer), venv 18/18 OK per
+  le nuove (resta il fallimento di `test_nomi.test_moduli_di_mandarons`, che col Python del venv fallisce anche sul commit
+  precedente: vuole `ruamel` dell'altro ambiente); le 18 anche con le cartelle temporanee sulla share `documents` (FUSE di
+  Unraid: inode e data restano). Conteggio in sola lettura sui contatti veri (solo numeri): 520, 164 e 306 file da
+  completare, in tutti cambia solo la riga FN; 3 contatti senza né N né ORG restano come sono. Deploy solo su richiesta.
+
 ## 2026-12-07
 - **0.4.4 (in produzione su tutti e 4 dalle 09:33, tag v0.4.4, revisione `bb21601`; prova nel container: `unquote("..%2F..%2Fetc")` → `..∕..∕etc`): i nomi di file dal cloud non escono più dalla cartella** (punto 7 dell'audit del 5/12, ancora aperto nella verifica
   del 7/12; Simone dalla sessione Smart Home: «implementare security posture in icloud control + iclouddr»).

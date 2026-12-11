@@ -15,7 +15,8 @@ import imaplib, json, os, re, shutil, subprocess, tempfile, urllib.request
 
 ACCOUNTS = os.environ.get("PIM_ACCOUNTS", "/config/pim-accounts.json")
 STATE = os.environ.get("PIM_STATE", "/config/pim-state")
-VDIR = "/opt/pim/venv/bin/vdirsyncer"
+# 0.4.5: vdirsyncer passa da vdir.py, che completa il FN vuoto dei contatti iCloud (vcard.py) prima di scriverli.
+VDIR = "/opt/pim/venv/bin/python /opt/pim/vdir.py"
 
 PRESETS = {
     "icloud": {"imap": ("imap.mail.me.com", 993), "caldav": "https://caldav.icloud.com/", "carddav": "https://contacts.icloud.com/"},
@@ -349,6 +350,13 @@ fileext = "{ext}"
             gone = C.after_sync(dest, base, kind, ext, snap, rc == 0)
         if rc != 0:
             raise RuntimeError(f"vdirsyncer {kind}: " + " ".join(out.strip().splitlines()[-3:])[:300])
+        if kind == "card":
+            # 0.4.5: i contatti scritti prima della 0.4.5 con FN vuoto, completati sul posto (stesso etag per vdirsyncer).
+            try:
+                import vcard
+                vcard.ripara_cartella(dest, ext)
+            except Exception:
+                pass
         n = sum(1 for _, _, fs in os.walk(dest) for x in fs if x.endswith(ext))
         return n, gone
     finally:
