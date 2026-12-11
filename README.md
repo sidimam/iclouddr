@@ -126,6 +126,17 @@ percorsi (`src.drive_folder_processing`, `src.drive_parallel_download`, `src.syn
 e un nome che è solo `.` o `..` diventa `_.`/`_..`. Lo stesso vale per i nomi scritti nell'elenco di cosa c'è su iCloud. I nomi
 normali non cambiano, quindi nessun file viene riscaricato. iCloud Control ≥ 3.52 lo conta nel livello di sicurezza.
 
+## Nome dei contatti completato (0.4.5)
+
+iCloud manda molti contatti con `FN:` vuoto e il nome solo in `N:`; l'app Contatti dell'iPhone lo compone da sé, ma chi legge
+i `.vcf` sul NAS vedeva un contatto senza nome (il Raccoglitore di famiglia fino alla 0.2.77 ripiegava su `ORG` e univa tutti
+i compagni di una scuola in un'unica scheda). Dalla 0.4.5 vdirsyncer passa da `pim/vdir.py`, che prima di scrivere un `.vcf`
+completa il FN vuoto con `pim/vcard.py`: «Prefisso Nome Secondo Cognome Suffisso» da `N`, altrimenti il primo campo pieno di
+`ORG`. Un FN già pieno non si tocca e il resto del vCard resta identico (righe, ordine, parametri; vCard 2.1 quoted-printable
+lasciati come sono). Dopo ogni giro dei contatti riuscito `vcard.ripara_cartella` completa sul posto anche i file scritti
+prima, con lo stesso inode e la stessa data di modifica: per vdirsyncer il file non cambia, quindi niente aggiornamenti né
+conflitti al giro dopo. Vale per iCloud e per i contatti CardDAV con password; quelli via OAuth avevano già un FN composto.
+
 ## Avvio senza chown dei mount (0.2.11)
 
 L'avvio originale fa `chown -R abc:abc /icloud` quando la cartella `/icloud` del container non è di abc, cioè ogni volta

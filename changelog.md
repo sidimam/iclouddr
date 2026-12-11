@@ -5,7 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-11
-- **0.4.5 (non pubblicata, commit locale): FN dei contatti iCloud completato come lo mostra l'iPhone.** iCloud manda molti
+- **Pubblicata la 0.4.5** (Simone: «pubblica iclouddr 0.45»): tag v0.4.5 sul commit `61e39ba`, immagine `ghcr.io/sidimam/iclouddr:0.4.5`
+  costruita da GitHub Actions; i 4 template Unraid passati da `:0.4.4` a `:0.4.5` (backup `.bak-20261211-0.4.5`) e i 4 container
+  aggiornati con `update_container` alle 16:04, con il controllo 2FA a 0 prima. Verifica: tutti `running`, etichetta di
+  revisione `61e39ba`, `vcard.py` e `vdir.py` presenti in `/opt/pim` con `completa_fn` e `ripara_cartella`, iCloud Control
+  `/healthz` ok. FN vuoti prima del primo giro: Daniela 520 su 552, Sofia 309 su 492, Maria 164 su 184: si completano al
+  prossimo giro dei contatti (ogni 24 ore, l'ultimo era alle 03:11). Errori nei log già presenti prima e non legati alla 0.4.5:
+  Daniela `Passwords.kdbx` non trovato su iCloud Drive (141 al giorno dall'8/12), Maria accesso Apple fallito dall'8/12
+  (`Authentication required (421)`, sessione da rinnovare da iCloud Control). README: nuova sezione «Nome dei contatti completato
+  (0.4.5)».
+- **0.4.5 (commit `61e39ba`): FN dei contatti iCloud completato come lo mostra l'iPhone.** iCloud manda molti
   contatti con `FN:` vuoto e il nome solo in `N:`; vdirsyncer li copiava così, e il Raccoglitore di famiglia (fino alla
   0.2.77, che legge FN e poi ORG) aveva fatto di tutti i compagni di una scuola un'unica scheda con il nome della scuola.
   La 0.2.78 del Raccoglitore legge già N: questa correzione serve per coerenza e per gli altri programmi che leggono i `.vcf`.
