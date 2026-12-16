@@ -15,6 +15,10 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   delle 4 ore dell'autoheal. Gli altri tre utenti non toccati. La copia già scaricata sul NAS
   (`/mnt/user/documents/Simone/iCloud/iCloud Drive/Documents/Codex`, 9.905 file, 835 MB) resta dov'è come **copia ferma**: non
   viene più aggiornata né cancellata (`remove_obsolete: false`).
+  Verifica: il giro ripartito alle 15:28:44 è arrivato a «Drive synced» alle 18:23:10 (2 h 55 min), senza riavvii
+  dell'autoheal e senza scaricare niente da `Documents/Codex`; 1.016 file scaricati, 1.014 da `Documents/Home/Salute
+  Assicurazione e Referti` e 2 da `Documents/Meetings`. La lentezza era nell'elenco delle cartelle (Apple ha risposto
+  lenta tutto il pomeriggio: il giro delle 08:06 era durato 21 min).
 - **Pubblicata la 0.4.6** (Simone: «Sì, pubblica»): tag v0.4.6 sul commit `c13dcda`, immagine `ghcr.io/sidimam/iclouddr:0.4.6`
   di GitHub Actions; i 4 template passati da `:0.4.5` a `:0.4.6` (backup `.bak-20261216-0.4.6`, tolti i `.bak-20261207-*` per
   tenerne due) e i 4 container aggiornati con `update_container` alle 07:45, con il controllo 2FA a 0 prima. Verifica: tutti
