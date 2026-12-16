@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-16
+- **Produzione: `Documents/Codex` ignorata nel Drive di Simone** (Simone: «Sì, escludila»). Il giro di iclouddr-sdimambro
+  iniziato alle 10:34 durava ancora alle 15:28 perché scaricava, un file alla volta, gli ambienti Python creati da Codex dentro
+  iCloud Drive (`Documents/Codex/<data>/*/work/*-env/lib/python3.9/site-packages`, sympy e torch: ~3.400 file in 4 ore).
+  Aggiunta `- "Documents/Codex"` a `drive.ignore` in `/mnt/user/appdata/iclouddr-sdimambro/config.yaml`, accanto a
+  `Documents/Claude` (stesso proprietario 99:100, backup `config.yaml.bak-20261216-codex`, tolti i due backup più vecchi per
+  tenerne due); letta con `read_config` di mandarons: `['Documents/Claude', 'Documents/Codex']`. Riavvio del container alle
+  15:28 (il giro in corso non rilegge la configurazione), con il controllo 2FA a 0 prima e prima che tornasse attivo il limite
+  delle 4 ore dell'autoheal. Gli altri tre utenti non toccati. La copia già scaricata sul NAS
+  (`/mnt/user/documents/Simone/iCloud/iCloud Drive/Documents/Codex`, 9.905 file, 835 MB) resta dov'è come **copia ferma**: non
+  viene più aggiornata né cancellata (`remove_obsolete: false`).
 - **Pubblicata la 0.4.6** (Simone: «Sì, pubblica»): tag v0.4.6 sul commit `c13dcda`, immagine `ghcr.io/sidimam/iclouddr:0.4.6`
   di GitHub Actions; i 4 template passati da `:0.4.5` a `:0.4.6` (backup `.bak-20261216-0.4.6`, tolti i `.bak-20261207-*` per
   tenerne due) e i 4 container aggiornati con `update_container` alle 07:45, con il controllo 2FA a 0 prima. Verifica: tutti
