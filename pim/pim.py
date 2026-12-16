@@ -17,8 +17,10 @@ Gira dentro il container iclouddr accanto al programma originale (mandarons/iclo
 Variabili: PIM_DEST (default /icloud/pim), PIM_INTERVAL (note e promemoria, default 86400 s = 24 ore dalla 0.2.10), PIM_MAIL_INTERVAL (900),
 PIM_DAV_INTERVAL (calendari, 3600), PIM_CONTACTS_INTERVAL (contatti, 86400, dalla 0.2.10), PIM_DRIVE_INTERVAL (One Drive, OneNote e
 Google Drive degli account OAuth, 3600, dalla 0.4.0), PIM_ONCE=1 per un solo giro. Il file /config/pim-run-now fa ripartire subito tutto.
+Dalla 0.4.6 un riavvio del container non rifà subito note e promemoria (vedi notes_next), e con la sessione Apple scaduta
+non si riprova finché non viene rinnovata: ogni tentativo faceva arrivare alla persona l'email «accesso da un browser web».
 """
-import datetime, json, os, re, shutil, sys, tempfile, time, traceback
+import datetime, glob, hashlib, json, os, re, shutil, sys, tempfile, time, traceback
 
 SRC_SESSION = os.environ.get("PIM_SESSION_DIR", "/config/session_data")
 CONFIG = os.environ.get("ENV_CONFIG_FILE_PATH", "/config/config.yaml")
@@ -289,7 +291,8 @@ def export_reminders(api, dest, shared=set()):
 
 def load_status():
     try:
-        return json.load(open(STATUS))
+        with open(STATUS) as f:
+            return json.load(f)
     except (FileNotFoundError, ValueError):
         return {}
 
@@ -401,18 +404,59 @@ def shared_items(api):
     return out
 
 
+def session_mark():
+    """0.4.6: impronta (8 cifre esadecimali dello SHA-256, mai il valore) del trust token della sessione di iclouddr.
+    Cambia quando la sessione viene rinnovata con un 2FA; i cookie invece si riscrivono di continuo e non servono a capirlo."""
+    for f in sorted(glob.glob(os.path.join(SRC_SESSION, "*.session"))):
+        try:
+            with open(f) as fh:
+                t = json.load(fh).get("trust_token")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if t:
+            return hashlib.sha256(str(t).encode()).hexdigest()[:8]
+    return None
+
+
+EXPIRED = {"PyiCloudFailedLoginException", "PyiCloud2FARequiredException", "PyiCloudAuthRequiredException", "SessionExpired"}
+
+
+class SessionExpired(RuntimeError):
+    pass
+
+
+def notes_next(now, st, mark):
+    """0.4.6: quando fare il prossimo giro di note e promemoria, dallo stato dell'ultimo giro (pim-status.json).
+    Ogni giro riparte dalla sessione di iclouddr: se è valida pyicloud la riusa (/validate) e Apple non scrive niente;
+    se è scaduta pyicloud rifà l'accesso col token, Apple chiede il 2FA e manda alla persona l'email «accesso a iCloud da
+    un browser web». Appdata Backup riavvia i container ogni notte alle 3 e fino alla 0.4.5 il giro ripartiva a ogni
+    avvio: con la sessione di Sofia scaduta dall'11/12/2026, un'email ogni notte alle 03:05. Ora:
+    - nessun giro registrato, o sessione diversa da quella dell'ultimo giro fallito (rinnovata da iCloud Control) → subito;
+    - ultimo giro fallito per la sessione scaduta, con la stessa sessione → niente nuovi tentativi (inf) fino al rinnovo:
+      riprovare darebbe lo stesso errore e un'altra email;
+    - altrimenti → all'orario previsto (fine dell'ultimo giro + PIM_INTERVAL), anche dopo un riavvio."""
+    last = st.get("finished") or st.get("started")
+    if not last:
+        return 0
+    if not st.get("ok") and mark != st.get("sessione"):
+        return 0
+    if not st.get("ok") and st.get("sessione_scaduta"):
+        return float("inf")
+    return last + INTERVAL
+
+
 def run_once():
     from pyicloud import PyiCloudService
     started = time.time()
-    status = {**load_status(), "started": started, "ok": False}
-    status.pop("error", None)
+    status = {**load_status(), "started": started, "ok": False, "sessione": session_mark()}
+    status.pop("error", None); status.pop("sessione_scaduta", None)
     work = None
     try:
         user = username()
         work = session_copy(user)
         api = PyiCloudService(user, password=None, cookie_directory=work)
         if api.requires_2fa or getattr(api, "requires_2sa", False):
-            raise RuntimeError("la sessione Apple chiede un nuovo 2FA: rinnovala da iCloud Control (#nome auth)")
+            raise SessionExpired("la sessione Apple chiede un nuovo 2FA: rinnovala da iCloud Control (#nome auth)")
         os.makedirs(DEST, exist_ok=True)
         sh = shared_items(api)
         status["note"] = export_notes(api, DEST, (sh.pop("_note_ids", set()), sh.pop("_folder_ids", set())))
@@ -426,6 +470,7 @@ def run_once():
         status["ok"] = True
     except Exception as e:
         status["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+        status["sessione_scaduta"] = type(e).__name__ in EXPIRED   # 0.4.6: niente nuovi tentativi fino al rinnovo
         log("ERRORE " + status["error"])
         traceback.print_exc(limit=3)
     finally:
@@ -438,6 +483,13 @@ def run_once():
     return status["ok"]
 
 
+def log_next_notes(t):
+    if t == float("inf"):
+        log("note e promemoria fermi: la sessione Apple è scaduta, ripartono da soli quando la rinnovi da iCloud Control")
+    elif t > time.time() + 60:
+        log(f"note e promemoria: prossimo giro alle {datetime.datetime.fromtimestamp(t):%d/%m %H:%M}")
+
+
 def main():
     os.umask(0)   # come «New Permissions» di Unraid: cartelle 777 e file 666, leggibili dalle share SMB
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -448,7 +500,8 @@ def main():
             run_account(acc, {"mail", "dav", "drive"})
         sys.exit(0 if ok else 1)
     time.sleep(int(os.environ.get("PIM_START_DELAY", "120")))   # lascia partire prima iclouddr
-    nxt = {"notes": 0}   # attività → prossimo orario
+    nxt = {"notes": notes_next(time.time(), load_status(), session_mark())}   # attività → prossimo orario
+    log_next_notes(nxt["notes"])
     while True:
         now = time.time()
         if os.path.exists(RUN_NOW):
@@ -456,8 +509,10 @@ def main():
             except OSError: pass
             nxt = {k: 0 for k in nxt}; nxt["notes"] = 0
             log("sincronizzazione chiesta da iCloud Control")
+        if nxt["notes"] == float("inf") and session_mark() != load_status().get("sessione"):
+            nxt["notes"] = 0; log("sessione Apple rinnovata: riparto con note e promemoria")
         if now >= nxt.get("notes", 0):
-            run_once(); nxt["notes"] = time.time() + INTERVAL
+            run_once(); nxt["notes"] = notes_next(time.time(), load_status(), session_mark()); log_next_notes(nxt["notes"])
         for acc in A.load():
             todo = set()
             if acc.get("mail") and time.time() >= nxt.get(acc["id"] + ":mail", 0): todo.add("mail")

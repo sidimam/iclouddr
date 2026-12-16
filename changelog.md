@@ -4,6 +4,27 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-16
+- **0.4.6 (solo in locale, non pubblicata): note e promemoria non rifanno l'accesso ad Apple a ogni riavvio, e si fermano con
+  la sessione scaduta.** Simone: «tutte le notti alle 3 c'è un'autenticazione sull'account di Sofia, è iclouddr?». Sì: Appdata
+  Backup ferma e riavvia i container iclouddr ogni notte (03:03); due minuti dopo l'avvio `pim.py` ripartiva sempre con note e
+  promemoria. La sessione di Sofia è scaduta almeno dall'11/12 (Drive e Foto fermi, `Authentication required (421)` ogni 30
+  minuti): pyicloud non riesce a riusarla (`/validate`), rifà l'accesso col token, Apple chiede il 2FA e manda l'email
+  «accesso a iCloud da un browser web» (15/12 18:05 PST = 03:05, l'ora del giro nel log). Con una sessione valida pyicloud la
+  riusa e Apple non scrive. Ora in `pim/pim.py`: `notes_next` decide il prossimo giro dallo stato dell'ultimo
+  (`pim-status.json`): dopo un riavvio si aspetta l'orario previsto (fine dell'ultimo giro + `PIM_INTERVAL`); con la sessione
+  scaduta (`PyiCloudFailedLoginException`, `PyiCloud2FARequiredException`, `PyiCloudAuthRequiredException` o `requires_2fa`,
+  segnato in `sessione_scaduta`) niente nuovi tentativi finché la sessione non cambia; `session_mark` ne tiene solo
+  l'impronta (8 cifre dello SHA-256 del trust token, mai il valore, chiave `sessione` nello stato): il rinnovo da iCloud
+  Control, che poi riavvia il container, la cambia e il giro riparte subito (controllato anche ogni 30 s); `pim-run-now`
+  («Sincronizza») fa sempre ripartire tutto. Con lo stato scritto dalla 0.4.5 (senza impronta) il primo avvio fa ancora un
+  tentativo. Chiuso anche il file di stato in `load_status` (ResourceWarning). Non cambia il programma di mandarons (Drive e
+  Foto), che ritenta da solo ogni 30 minuti senza email. Prove: `tests/test_riavvio.py` (nuovo, 13 casi a dati sintetici:
+  `notes_next`, `session_mark` che cambia col trust token e non coi cookie, `run_once` con un PyiCloudService finto); tutte le
+  prove nell'immagine 0.4.5 con `python3` senza rete: 67, OK (3 saltate). Con il Python del venv fallisce solo
+  `test_nomi.test_moduli_di_mandarons`, che importa i moduli di mandarons del Python di sistema (non legato a questa modifica).
+  Da fare comunque: rinnovare la sessione di Sofia da iCloud Control (codice sul suo dispositivo).
+
 ## 2026-12-11
 - **Pubblicata la 0.4.5** (Simone: «pubblica iclouddr 0.45»): tag v0.4.5 sul commit `61e39ba`, immagine `ghcr.io/sidimam/iclouddr:0.4.5`
   costruita da GitHub Actions; i 4 template Unraid passati da `:0.4.4` a `:0.4.5` (backup `.bak-20261211-0.4.5`) e i 4 container
