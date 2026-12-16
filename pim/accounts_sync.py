@@ -57,6 +57,25 @@ def sync_drive(acc, base, log):
     return m.onedrive(acc, base, log, token(acc)) if m.__name__ == "microsoft" else m.drive(acc, base, log, token(acc))
 
 
+def can_space(acc):
+    """0.4.6: account di cui si legge lo spazio: OAuth (Google, Microsoft) o con password, tranne iCloud (lo legge pim.run_once
+    con la sessione Apple: l'IMAP di iCloud Mail conta come usata solo la posta)."""
+    return is_oauth(acc) or bool(acc.get("password") and acc.get("type") != "icloud" and acc.get("mail"))
+
+
+def spazio(acc):
+    import spazio as SP
+    if is_oauth(acc):
+        return SP.onedrive(token(acc)) if acc["oauth"]["provider"] == "microsoft" else SP.google(token(acc))
+    host, port = (acc.get("imap_host"), int(acc.get("imap_port") or 993)) if acc.get("imap_host") else PRESETS.get(acc["type"], {}).get("imap", (None, 993))
+    if not host:
+        return None
+    r = SP.imap(host, port, acc["email"], acc["password"])
+    if r and acc.get("type") == "gmail":
+        r["servizio"] = "google"   # la quota IMAP di Gmail è lo spazio unico di Google (Gmail, Drive, Foto)
+    return r
+
+
 def sync_onenote(acc, base, log):
     if acc["oauth"]["provider"] != "microsoft":
         raise RuntimeError("OneNote c'è solo per gli account Microsoft")

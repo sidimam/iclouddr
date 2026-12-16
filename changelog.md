@@ -5,6 +5,23 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-16
+- **0.4.6 (solo in locale): spazio occupato nel cloud per iCloud Control.** Simone: «integra in icloud control lo stato di
+  occupazione dei vari servizi icloud drive, gdrive, onedrive». Nuovo `pim/spazio.py`, tutto in sola lettura con gli accessi
+  che ci sono già: iCloud da `storageUsageInfo` con la sessione di note e promemoria (pyicloud la riusa, nessun accesso in più;
+  totale del piano, usato con la famiglia, uso della persona per tipo e degli altri familiari, solo nome e byte); Google da
+  Drive API `about.storageQuota` (permesso `drive.readonly` già concesso); OneDrive da Graph `/me/drive` quota (`Files.Read`);
+  gli altri account con password da IMAP QUOTA, se il server la offre (Gmail con password = spazio di Google). L'IMAP di
+  iCloud Mail non basta: dà il totale del piano ma conta come usata solo la posta (provato: 18 GB su 2 TB contro 74% reale).
+  `pim/pim.py`: `run_once` scrive `spazio` nello stato (un errore non ferma note e promemoria); `run_account` scrive
+  `accounts[id].spazio` ogni `PIM_SPACE_INTERVAL` (21600 s), con l'errore a parte in `spazio_errore` (non diventa un errore di
+  sincronizzazione né un avviso «non si sincronizza»). `pim/accounts_sync.py`: `can_space`, `spazio`. Prove:
+  `tests/test_spazio.py` (nuovo, 11 casi su risposte sintetiche con la forma di quelle vere: iCloud con e senza famiglia,
+  senza indirizzi dei familiari, Google con cestino e senza limite, OneDrive quasi pieno e pieno, risposta IMAP vera di
+  iCloud, account ammessi, Gmail con password); nell'immagine 0.4.5 con `python3` senza rete: 78, OK (3 saltate). Lettura
+  vera, in sola lettura, con il modulo copiato in `/tmp` dei container (poi tolto) e l'utente del PIM: Gmail di Sofia
+  `limit` 16.106.127.360 e `usage` 16.106.355.372 byte (pieno), Outlook di Sofia 4,6 GB su 1,1 TB, Gmail di Simone 0,4 GB
+  su 431 GB; iCloud di Simone con pyicloud: 1,64 TB usati su 2 TB, di cui 783 GB suoi (Foto 688, Docs 39, Backup 38, Posta
+  18, Messaggi 0,5) e 853 GB degli altri familiari.
 - **0.4.6 (solo in locale, non pubblicata): note e promemoria non rifanno l'accesso ad Apple a ogni riavvio, e si fermano con
   la sessione scaduta.** Simone: «tutte le notti alle 3 c'è un'autenticazione sull'account di Sofia, è iclouddr?». Sì: Appdata
   Backup ferma e riavvia i container iclouddr ogni notte (03:03); due minuti dopo l'avvio `pim.py` ripartiva sempre con note e

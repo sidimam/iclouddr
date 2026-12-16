@@ -16,7 +16,8 @@ Gira dentro il container iclouddr accanto al programma originale (mandarons/iclo
   (la cartella della persona, es. /mnt/user/documents/Luca).
 Variabili: PIM_DEST (default /icloud/pim), PIM_INTERVAL (note e promemoria, default 86400 s = 24 ore dalla 0.2.10), PIM_MAIL_INTERVAL (900),
 PIM_DAV_INTERVAL (calendari, 3600), PIM_CONTACTS_INTERVAL (contatti, 86400, dalla 0.2.10), PIM_DRIVE_INTERVAL (One Drive, OneNote e
-Google Drive degli account OAuth, 3600, dalla 0.4.0), PIM_ONCE=1 per un solo giro. Il file /config/pim-run-now fa ripartire subito tutto.
+Google Drive degli account OAuth, 3600, dalla 0.4.0), PIM_SPACE_INTERVAL (spazio occupato degli account, 21600, dalla 0.4.6),
+PIM_ONCE=1 per un solo giro. Il file /config/pim-run-now fa ripartire subito tutto.
 Dalla 0.4.6 un riavvio del container non rifà subito note e promemoria (vedi notes_next), e con la sessione Apple scaduta
 non si riprova finché non viene rinnovata: ogni tentativo faceva arrivare alla persona l'email «accesso da un browser web».
 """
@@ -33,6 +34,7 @@ CARD_INTERVAL = int(os.environ.get("PIM_CONTACTS_INTERVAL", "86400"))   # contat
 DRIVE_INTERVAL = int(os.environ.get("PIM_DRIVE_INTERVAL", "3600"))   # 0.4.0: One Drive, OneNote, Google Drive (solo OAuth)
 PERSON = os.environ.get("PIM_PERSON", "/icloud/persona")
 RUN_NOW = os.environ.get("PIM_RUN_NOW", "/config/pim-run-now")
+SPACE_INTERVAL = int(os.environ.get("PIM_SPACE_INTERVAL", "21600"))   # 0.4.6: spazio di Google, OneDrive e IMAP (6 ore)
 
 
 def log(msg):
@@ -354,6 +356,18 @@ def run_account(acc, what):
                 step("drive", "drive", lambda: A.sync_drive(acc, base, log))
             if acc.get("onenote") and acc["oauth"]["provider"] == "microsoft":
                 step("onenote", "OneNote", lambda: A.sync_onenote(acc, base, log))
+        if A.can_space(acc) and time.time() - ((rec.get("spazio") or {}).get("when") or 0) >= SPACE_INTERVAL:
+            # 0.4.6: spazio occupato, a parte dagli errori dei servizi (un permesso mancante non è una sincronizzazione ferma)
+            try:
+                sp = A.spazio(acc)
+                if sp:
+                    rec["spazio"] = {**sp, "when": time.time()}; rec.pop("spazio_errore", None)
+                    log(f"{acc.get('label')}: spazio {sp['usato']} di {sp['totale']} byte")
+                else:
+                    rec["spazio"] = {"when": time.time(), "nd": True}
+            except Exception as e:
+                rec["spazio_errore"] = f"{type(e).__name__}: {str(e)[:200]}"
+                log(f"{acc.get('label')}: spazio non letto: {rec['spazio_errore']}")
         import cancellati as C
         rec["da_parte"] = C.pending(base)
         for k in ("mail", "calendar", "contacts", "drive", "onenote"):   # servizio spento nel frattempo: niente errore vecchio
@@ -457,6 +471,12 @@ def run_once():
         api = PyiCloudService(user, password=None, cookie_directory=work)
         if api.requires_2fa or getattr(api, "requires_2sa", False):
             raise SessionExpired("la sessione Apple chiede un nuovo 2FA: rinnovala da iCloud Control (#nome auth)")
+        try:   # 0.4.6: spazio del piano iCloud, con la stessa sessione (per iCloud Control); non ferma note e promemoria
+            import spazio as SP
+            status["spazio"] = {**SP.icloud(api), "when": time.time()}
+            log(f"spazio iCloud: {status['spazio']['usato']} di {status['spazio']['totale']} byte")
+        except Exception as e:
+            log(f"spazio iCloud non letto: {type(e).__name__}: {str(e)[:200]}")
         os.makedirs(DEST, exist_ok=True)
         sh = shared_items(api)
         status["note"] = export_notes(api, DEST, (sh.pop("_note_ids", set()), sh.pop("_folder_ids", set())))
