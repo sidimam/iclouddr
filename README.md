@@ -137,6 +137,25 @@ lasciati come sono). Dopo ogni giro dei contatti riuscito `vcard.ripara_cartella
 prima, con lo stesso inode e la stessa data di modifica: per vdirsyncer il file non cambia, quindi niente aggiornamenti né
 conflitti al giro dopo. Vale per iCloud e per i contatti CardDAV con password; quelli via OAuth avevano già un FN composto.
 
+## Spazio occupato nel cloud (0.4.6)
+
+iclouddr legge in sola lettura quanto spazio occupa ogni servizio e lo scrive in `pim-status.json`, per la scheda della persona
+in iCloud Control (3.56.0): `spazio` per iCloud (totale del piano, usato con la famiglia, uso della persona per tipo — Foto,
+Backup, Drive, Posta, Messaggi — e degli altri familiari, solo nome e byte), letto con la sessione di note e promemoria una
+volta al giorno; `accounts.<id>.spazio` per Google (Drive API `about`, spazio unico di Gmail, Drive e Foto), OneDrive (Graph
+`/me/drive`) e gli account IMAP con quota, ogni `PIM_SPACE_INTERVAL` secondi. Usa solo gli accessi già concessi; un errore di
+lettura va in `spazio_errore` e non ferma nient'altro. L'IMAP di iCloud Mail non basta: conta come usata solo la posta.
+
+## Riavvii e sessione Apple scaduta (0.4.6)
+
+Ogni giro di note e promemoria riparte dalla sessione di iclouddr: se è valida pyicloud la riusa e Apple non scrive niente;
+se è scaduta pyicloud rifà l'accesso, Apple chiede il 2FA e manda alla persona l'email «accesso a iCloud da un browser web».
+Fino alla 0.4.5 il giro ripartiva a ogni avvio del container, e Appdata Backup li riavvia ogni notte alle 3: con la sessione
+scaduta, un'email ogni notte. Dalla 0.4.6 dopo un riavvio il giro aspetta l'orario previsto (fine dell'ultimo + `PIM_INTERVAL`);
+con la sessione scaduta non si riprova finché la sessione non cambia (di essa `pim-status.json` tiene solo un'impronta,
+`sessione`): il rinnovo da iCloud Control la cambia e il giro riparte da solo. «Sincronizza» (`/config/pim-run-now`) fa sempre
+ripartire tutto.
+
 ## Avvio senza chown dei mount (0.2.11)
 
 L'avvio originale fa `chown -R abc:abc /icloud` quando la cartella `/icloud` del container non è di abc, cioè ogni volta
@@ -166,6 +185,7 @@ impostare qui.
 | `PIM_MAIL_INTERVAL` | `900` | Posta degli account collegati (15 minuti) |
 | `PIM_DAV_INTERVAL` | `3600` | Calendari (1 ora) |
 | `PIM_CONTACTS_INTERVAL` | `86400` | Contatti (24 ore, separati dai calendari dalla 0.2.10) |
+| `PIM_SPACE_INTERVAL` | `21600` | Spazio occupato di Google, OneDrive e IMAP (6 ore, dalla 0.4.6) |
 | `PIM_START_DELAY` | `120` | Attesa dopo l'avvio, per lasciare partire prima iclouddr |
 
 ## Aggiornamenti di mandarons/icloud-drive

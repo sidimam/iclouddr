@@ -5,7 +5,17 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-16
-- **0.4.6 (solo in locale): spazio occupato nel cloud per iCloud Control.** Simone: «integra in icloud control lo stato di
+- **Pubblicata la 0.4.6** (Simone: «Sì, pubblica»): tag v0.4.6 sul commit `c13dcda`, immagine `ghcr.io/sidimam/iclouddr:0.4.6`
+  di GitHub Actions; i 4 template passati da `:0.4.5` a `:0.4.6` (backup `.bak-20261216-0.4.6`, tolti i `.bak-20261207-*` per
+  tenerne due) e i 4 container aggiornati con `update_container` alle 07:45, con il controllo 2FA a 0 prima. Verifica: tutti
+  `running` sulla revisione `c13dcda`; dopo l'avvio Simone, Maria e Daniela «prossimo giro alle 17/12 03:10» invece di ripartire
+  subito; Sofia ha fatto l'ultimo tentativo previsto (stato della 0.4.5 senza impronta) e ora «note e promemoria fermi: la
+  sessione Apple è scaduta». Spazio letto: Gmail di Sofia 16.106.355.372 su 16.106.127.360 byte (pieno), Outlook di Sofia 4,6 GB
+  su 1,1 TB, Gmail di Simone 0,4 GB su 432 GB; con un giro chiesto a mano (`pim-run-now`, solo per le sessioni valide, nessuna
+  email) iCloud di Maria, Daniela e Simone 1,64 TB su 2 TB, piano di famiglia. README: sezioni «Spazio occupato nel cloud» e
+  «Riavvii e sessione Apple scaduta», variabile `PIM_SPACE_INTERVAL`; wiki: Changelog (anche la 0.4.5 che mancava),
+  Configuration, Output files, Troubleshooting.
+- **0.4.6: spazio occupato nel cloud per iCloud Control.** Simone: «integra in icloud control lo stato di
   occupazione dei vari servizi icloud drive, gdrive, onedrive». Nuovo `pim/spazio.py`, tutto in sola lettura con gli accessi
   che ci sono già: iCloud da `storageUsageInfo` con la sessione di note e promemoria (pyicloud la riusa, nessun accesso in più;
   totale del piano, usato con la famiglia, uso della persona per tipo e degli altri familiari, solo nome e byte); Google da
@@ -22,7 +32,7 @@ Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del comm
   `limit` 16.106.127.360 e `usage` 16.106.355.372 byte (pieno), Outlook di Sofia 4,6 GB su 1,1 TB, Gmail di Simone 0,4 GB
   su 431 GB; iCloud di Simone con pyicloud: 1,64 TB usati su 2 TB, di cui 783 GB suoi (Foto 688, Docs 39, Backup 38, Posta
   18, Messaggi 0,5) e 853 GB degli altri familiari.
-- **0.4.6 (solo in locale, non pubblicata): note e promemoria non rifanno l'accesso ad Apple a ogni riavvio, e si fermano con
+- **0.4.6: note e promemoria non rifanno l'accesso ad Apple a ogni riavvio, e si fermano con
   la sessione scaduta.** Simone: «tutte le notti alle 3 c'è un'autenticazione sull'account di Sofia, è iclouddr?». Sì: Appdata
   Backup ferma e riavvia i container iclouddr ogni notte (03:03); due minuti dopo l'avvio `pim.py` ripartiva sempre con note e
   promemoria. La sessione di Sofia è scaduta almeno dall'11/12 (Drive e Foto fermi, `Authentication required (421)` ogni 30
