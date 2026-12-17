@@ -5,6 +5,16 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **0.4.8: pausa dei drive decisa da iCloud Control.** Simone: «metti un selettore per mettere in pausa la sync dei drive
+  (icloud file, gdrive, onedrive, ecc...)». iCloud Control (3.63.0) scrive `/config/pausa.json`
+  `{"icloud": <da quando>, "accounts": {"<id>": <da quando>}}`. iCloud Drive: `sitecustomize.py` avvolge
+  `src.sync._perform_drive_sync` (stesso finder di `src.sync` della 0.4.7) e, in pausa, salta il giro come fa mandarons
+  quando manca il file-segnale del mount (attesa rimessa all'intervallo pieno, nessun accesso Apple in più; scrive «Drive in
+  pausa da iCloud Control (dal …): giro saltato»); le foto continuano. Google Drive e OneDrive: il PIM salta il passo
+  «drive» dell'account (OneNote, posta, calendari e contatti continuano) e scrive `drive_pausa` nel suo stato. File assente,
+  rovinato o illeggibile = nessuna pausa. Variabile `ICLOUDDR_PAUSA` per un altro percorso. File: `sitecustomize.py`,
+  `pim/pim.py`, `tests/test_pausa.py`. Prove: 89 nell'immagine 0.4.7 (3 saltate), 4 nuove; prova sul vero `src.sync` di
+  mandarons nell'immagine con il `sitecustomize.py` nuovo: giro saltato, attesa 1800 s, riga nel log.
 - **Pubblicata la 0.4.7**: tag v0.4.7 sul commit `f319662`, immagine `ghcr.io/sidimam/iclouddr:0.4.7` di GitHub Actions
   (revisione `f319662`); 85 prove OK (3 saltate) anche nell'immagine 0.4.7, compresa la CLI vera con il 503 finto. I 4
   template passati da `:0.4.6` a `:0.4.7` (backup `.bak-20261217-0.4.7`, tenuti gli ultimi due) e i 4 container aggiornati

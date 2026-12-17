@@ -5,6 +5,19 @@
 # ICLOUDDR_HTTP_TIMEOUT="connessione,lettura" in secondi (default 30,120); vuoto o "0" lo spegne.
 import os
 
+PAUSA = os.environ.get("ICLOUDDR_PAUSA", "/config/pausa.json")
+
+
+def pausa_icloud(path=None):
+    """0.4.8: da quando iCloud Drive è in pausa (secondi epoch), 0 se non lo è o il file non si legge."""
+    try:
+        import json as _json
+        with open(path or PAUSA) as f:
+            d = _json.load(f)
+        return float(d.get("icloud") or 0) if isinstance(d, dict) else 0
+    except Exception:
+        return 0
+
 try:
     _t = os.environ.get("ICLOUDDR_HTTP_TIMEOUT", "30,120").strip()
     if _t and _t != "0":
@@ -481,7 +494,35 @@ try:
 
             m._authenticate_and_get_api = _authenticate_and_get_api
 
-    _WRAP2 = {"icloudpy.cmdline": _wrap_cmdline, "src.sync": _wrap_sync}
+    # 0.4.8: pausa di iCloud Drive decisa da iCloud Control («metti un selettore per mettere in pausa la sync dei drive»).
+    # /config/pausa.json {"icloud": <da quando>, "accounts": {"<id>": <da quando>}}: con «icloud» il giro di iCloud Drive si
+    # salta come fa mandarons quando manca il file-segnale del mount (attesa rimessa all'intervallo pieno, niente accessi in
+    # più); le foto continuano. Gli account (Google Drive, OneDrive) li salta il modulo PIM. File assente o illeggibile =
+    # nessuna pausa: un errore qui non deve mai fermare la sincronizzazione.
+    def _wrap_pausa(m):
+        if not hasattr(m, "_perform_drive_sync"):
+            return
+        orig_d = m._perform_drive_sync
+
+        def _perform_drive_sync(config, api, sync_state, drive_sync_interval, *a, **kw):
+            dal = pausa_icloud()
+            if dal:
+                try:
+                    import datetime as _dt
+                    m.LOGGER.info(f"Drive in pausa da iCloud Control (dal {_dt.datetime.fromtimestamp(dal):%d/%m %H:%M}): giro saltato")
+                except Exception:
+                    pass
+                sync_state.drive_time_remaining = drive_sync_interval
+                return None
+            return orig_d(config, api, sync_state, drive_sync_interval, *a, **kw)
+
+        m._perform_drive_sync = _perform_drive_sync
+
+    def _wrap_sync_tutto(m):
+        _wrap_sync(m)
+        _wrap_pausa(m)
+
+    _WRAP2 = {"icloudpy.cmdline": _wrap_cmdline, "src.sync": _wrap_sync_tutto}
 
     class _AccessoFinder(_iabc2.MetaPathFinder):
         _iclouddr = True

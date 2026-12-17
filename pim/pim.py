@@ -32,6 +32,17 @@ MAIL_INTERVAL = int(os.environ.get("PIM_MAIL_INTERVAL", "900"))
 DAV_INTERVAL = int(os.environ.get("PIM_DAV_INTERVAL", "3600"))   # calendari
 CARD_INTERVAL = int(os.environ.get("PIM_CONTACTS_INTERVAL", "86400"))   # contatti (0.2.10: separati dai calendari)
 DRIVE_INTERVAL = int(os.environ.get("PIM_DRIVE_INTERVAL", "3600"))   # 0.4.0: One Drive, OneNote, Google Drive (solo OAuth)
+PAUSA = os.environ.get("ICLOUDDR_PAUSA", "/config/pausa.json")   # 0.4.8: drive in pausa decisi da iCloud Control
+
+
+def drive_in_pausa(acc_id, path=None):
+    """0.4.8: da quando il drive dell'account è in pausa (secondi epoch), 0 se non lo è o il file non si legge."""
+    try:
+        with open(path or PAUSA) as f:
+            d = json.load(f)
+        return float(((d.get("accounts") or {}) if isinstance(d, dict) else {}).get(acc_id) or 0)
+    except Exception:
+        return 0
 PERSON = os.environ.get("PIM_PERSON", "/icloud/persona")
 RUN_NOW = os.environ.get("PIM_RUN_NOW", "/config/pim-run-now")
 SPACE_INTERVAL = int(os.environ.get("PIM_SPACE_INTERVAL", "21600"))   # 0.4.6: spazio di Google, OneDrive e IMAP (6 ore)
@@ -352,7 +363,12 @@ def run_account(acc, what):
         if what & {"dav", "card"} and acc.get("contacts"):
             step("contacts", "contatti", lambda: A.sync_contacts(acc, base))
         if "drive" in what and A.is_oauth(acc):
-            if acc.get("drive"):
+            dal = drive_in_pausa(acc["id"])
+            if acc.get("drive") and dal:   # 0.4.8: pausa decisa da iCloud Control, il giro si salta (OneNote continua)
+                rec["drive_pausa"] = dal
+                log(f"{acc.get('label')}: drive in pausa da iCloud Control, giro saltato")
+            elif acc.get("drive"):
+                rec.pop("drive_pausa", None)
                 step("drive", "drive", lambda: A.sync_drive(acc, base, log))
             if acc.get("onenote") and acc["oauth"]["provider"] == "microsoft":
                 step("onenote", "OneNote", lambda: A.sync_onenote(acc, base, log))
