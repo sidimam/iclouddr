@@ -5,6 +5,15 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **0.4.9: accesso Apple di nuovo possibile (X-Apple-Frame-Id).** Il 503 di Sofia dal 16/12 non era Apple «occupata»:
+  dall'11/12/2026 Apple risponde 503 a `POST idmsa.apple.com/appleauth/auth/signin/init` se manca l'intestazione
+  `X-Apple-Frame-Id` (stesso valore di `X-Apple-OAuth-State`). Colpisce solo chi deve rifare l'accesso con password e
+  codice; le sessioni già aperte (gli altri tre) continuano. Stessa correzione di icloud_photos_downloader 1.36.2 e iCloud3
+  3.8.3. `sitecustomize.py` avvolge `icloudpy.base.ICloudPyService._get_auth_headers` (finder della 0.4.7) e aggiunge
+  l'intestazione a tutte le richieste di accesso, anche della CLI `icloud` usata da iCloud Control per il rinnovo. Il PIM
+  non fa accessi con password (solo la sessione). File: `sitecustomize.py`, `tests/test_frame_id.py`. Prove: 92
+  nell'immagine 0.4.8 (3 nuove, una su icloudpy vero); **prova vera dal container di Sofia**: `signin/init` (solo il primo
+  passo, nessuna password inviata) senza intestazione → HTTP 503, con l'intestazione → HTTP 200 con salt e b.
 - **0.4.8: pausa dei drive decisa da iCloud Control.** Simone: «metti un selettore per mettere in pausa la sync dei drive
   (icloud file, gdrive, onedrive, ecc...)». iCloud Control (3.63.0) scrive `/config/pausa.json`
   `{"icloud": <da quando>, "accounts": {"<id>": <da quando>}}`. iCloud Drive: `sitecustomize.py` avvolge

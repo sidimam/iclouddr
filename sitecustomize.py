@@ -518,11 +518,30 @@ try:
 
         m._perform_drive_sync = _perform_drive_sync
 
+    # 0.4.9: dall'11/12/2026 Apple risponde 503 a POST idmsa.apple.com/appleauth/auth/signin/init se manca l'intestazione
+    # X-Apple-Frame-Id (stesso valore di X-Apple-OAuth-State). Colpisce solo chi deve rifare l'accesso con password e codice:
+    # le sessioni già aperte continuano (Sofia dal 16/12, gli altri tre no). Stessa correzione di icloud_photos_downloader
+    # 1.36.2 e iCloud3 3.8.3. icloudpy 0.12.0 costruisce tutte le intestazioni di accesso in _get_auth_headers.
+    def _wrap_base(m):
+        cls = getattr(m, "ICloudPyService", None)
+        if cls is None or not hasattr(cls, "_get_auth_headers") or getattr(cls._get_auth_headers, "_frame_id", False):
+            return
+        orig_h = cls._get_auth_headers
+
+        def _get_auth_headers(self, overrides=None):
+            h = orig_h(self, overrides)
+            if h.get("X-Apple-OAuth-State") and not h.get("X-Apple-Frame-Id"):
+                h["X-Apple-Frame-Id"] = h["X-Apple-OAuth-State"]
+            return h
+
+        _get_auth_headers._frame_id = True
+        cls._get_auth_headers = _get_auth_headers
+
     def _wrap_sync_tutto(m):
         _wrap_sync(m)
         _wrap_pausa(m)
 
-    _WRAP2 = {"icloudpy.cmdline": _wrap_cmdline, "src.sync": _wrap_sync_tutto}
+    _WRAP2 = {"icloudpy.cmdline": _wrap_cmdline, "src.sync": _wrap_sync_tutto, "icloudpy.base": _wrap_base}
 
     class _AccessoFinder(_iabc2.MetaPathFinder):
         _iclouddr = True
