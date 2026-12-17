@@ -5,6 +5,13 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-17
+- **Pubblicata la 0.4.7**: tag v0.4.7 sul commit `f319662`, immagine `ghcr.io/sidimam/iclouddr:0.4.7` di GitHub Actions
+  (revisione `f319662`); 85 prove OK (3 saltate) anche nell'immagine 0.4.7, compresa la CLI vera con il 503 finto. I 4
+  template passati da `:0.4.6` a `:0.4.7` (backup `.bak-20261217-0.4.7`, tenuti gli ultimi due) e i 4 container aggiornati
+  con `update_container` alle 09:27, controllo 2FA a 0 prima: tutti `running` sulla revisione `f319662`. Sofia: il
+  portachiavi resta quello lasciato dal rinnovo del mattino con la CLI vecchia (solo intestazione, 38 byte) anche dopo il
+  rinnovo di prova con iCloud Control 3.57.1, che ora risponde «manca la password». La password va reinserita con «Aggiorna
+  password» quando Apple torna a rispondere. Wiki: Changelog, Configuration, Output-files, Troubleshooting (`2b0252b`).
 - **0.4.7: un 503 di Apple non cancella più la password e i tentativi si diradano.** Simone: «sto rinnovando il codice icloud
   di Sofia ma non arriva il codice», «sistema iclouddr e icloud control». Dal 16/12 07:45 Apple risponde 503 («Service
   Temporarily Unavailable») all'avvio dell'accesso SRP di Sofia: 52 «Sign-in failed and will be retried», uno ogni 30 minuti
