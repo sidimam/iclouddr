@@ -312,3 +312,203 @@ try:
         _sys.meta_path.insert(0, _ElencoFinder())
 except Exception:
     pass
+
+# 0.4.7: un rifiuto di SERVIZIO di Apple non deve mai cancellare la password. Il 16-17/12/2026 Apple rispondeva 503
+# («Service Temporarily Unavailable») all'avvio dell'accesso SRP di una persona (gli altri tre, dallo stesso IP, entravano).
+# icloudpy trasforma ogni errore di /signin/init in ICloudPyFailedLoginException e la sua CLI `icloud` (cmdline.py) cancella
+# allora la password dal portachiavi, stampa «Bad username or password» e torna al prompt «Enter iCloud password»: il rinnovo
+# da iCloud Control restava fermo lì e Apple non mandava nessun codice. Qui:
+# - nella CLI, un errore di servizio (5xx, 409/421/429/450 o nessun codice HTTP, cioè non «Invalid email/password» con
+#   401/403) chiude il comando con un messaggio chiaro e l'uscita 75, SENZA toccare il portachiavi e senza riprovare;
+# - la password si cancella solo con un rifiuto vero delle credenziali (anche se una versione futura di icloudpy cambia il
+#   punto in cui la cancella, il controllo sta in delete_password_in_keyring);
+# - nel giro di sincronizzazione, dopo un errore di servizio l'attesa prima del nuovo tentativo raddoppia da 30 minuti fino
+#   a 6 ore (ICLOUDDR_ACCESSO_MAX_S), anche attraverso i riavvii: insistere ogni 30 minuti può tenere vivo il blocco di Apple;
+# - lo stato va in /config/accesso-apple.json (dal, ultimo, tentativi, prossimo, codice, errore) per iCloud Control e
+#   sparisce appena Apple risponde di nuovo (accesso riuscito o codice richiesto).
+ACCESSO_STATO = os.environ.get("ICLOUDDR_ACCESSO_STATO", "/config/accesso-apple.json")
+ACCESSO_MIN_S = 1800
+try:
+    ACCESSO_MAX_S = int(os.environ.get("ICLOUDDR_ACCESSO_MAX_S", "21600") or 21600)
+except ValueError:
+    ACCESSO_MAX_S = 21600
+ACCESSO_USCITA = 75   # EX_TEMPFAIL: «riprova più tardi»
+
+
+def _errori(e):
+    """L'eccezione e quelle che porta con sé (argomenti, causa, contesto)."""
+    out, todo, seen = [], [e], set()
+    while todo:
+        x = todo.pop(0)
+        if x is None or id(x) in seen or not isinstance(x, BaseException):
+            continue
+        seen.add(id(x)); out.append(x)
+        todo += [a for a in getattr(x, "args", ()) if isinstance(a, BaseException)]
+        todo += [x.__cause__, x.__context__]
+    return out
+
+
+def accesso_codice(e):
+    """Codice HTTP della risposta di Apple dentro l'errore, se c'è."""
+    for x in _errori(e):
+        c = getattr(x, "code", None)
+        if isinstance(c, int):
+            return c
+    return None
+
+
+def credenziali_rifiutate(e):
+    """Vero solo se Apple ha rifiutato l'Apple ID o la password (icloudpy: «Invalid email/password combination.» con 401/403)."""
+    if type(e).__name__ != "ICloudPyFailedLoginException":
+        return False
+    msg = str(e.args[0]) if getattr(e, "args", None) else str(e)
+    return msg.startswith("Invalid email/password") and accesso_codice(e) in (401, 403)
+
+
+def errore_servizio(e):
+    """Vero se l'accesso è fallito per un problema di Apple (non della password): 5xx, 409, 421, 429, 450 o nessun codice."""
+    n = type(e).__name__
+    c = accesso_codice(e)
+    if n == "ICloudPyFailedLoginException":
+        return not credenziali_rifiutate(e) and (c is None or c >= 500 or c in (409, 421, 429, 450))
+    if n == "ICloudPyAPIResponseException":
+        return c is not None and (c >= 500 or c in (409, 429))
+    return False
+
+
+def accesso_attesa(n):
+    """Attesa prima del tentativo dopo l'n-esimo errore di servizio consecutivo: 30 min, 1 h, 2 h, 4 h, poi 6 h."""
+    return int(min(ACCESSO_MIN_S * 2 ** max(n - 1, 0), ACCESSO_MAX_S))
+
+
+def accesso_stato():
+    import json
+    try:
+        with open(ACCESSO_STATO, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def accesso_segna(e, now=None):
+    """Registra un errore di servizio e ritorna lo stato aggiornato."""
+    import json, time
+    now = time.time() if now is None else now
+    st = accesso_stato()
+    n = int(st.get("tentativi") or 0) + 1
+    st = {"dal": st.get("dal") or now, "ultimo": now, "tentativi": n, "prossimo": now + accesso_attesa(n),
+          "codice": accesso_codice(e), "errore": f"{type(e).__name__}: {str(e)[:200]}"}
+    try:
+        tmp = ACCESSO_STATO + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False)
+        os.replace(tmp, ACCESSO_STATO)
+    except OSError:
+        pass
+    return st
+
+
+def accesso_pulisci():
+    try:
+        os.remove(ACCESSO_STATO)
+    except OSError:
+        pass
+
+
+def accesso_messaggio(e):
+    c = accesso_codice(e)
+    return ("ICLOUDDR: Apple al momento rifiuta l'accesso" + (f" (HTTP {c})" if c else "") +
+            ": non è un problema di password, la password salvata resta com'è. Nessun codice in arrivo: riprova più tardi.")
+
+
+try:
+    import sys as _sys2, importlib.abc as _iabc2
+
+    def _wrap_cmdline(m):
+        orig_svc, utils = m.ICloudPyService, m.utils
+
+        def ICloudPyService(*a, **kw):
+            try:
+                api = orig_svc(*a, **kw)
+            except Exception as e:
+                if errore_servizio(e):
+                    accesso_segna(e)
+                    print(accesso_messaggio(e), file=_sys2.stderr, flush=True)
+                    raise SystemExit(ACCESSO_USCITA)
+                raise
+            accesso_pulisci()
+            return api
+
+        class _Utils:
+            def __getattr__(self, name):
+                return getattr(utils, name)
+
+            def delete_password_in_keyring(self, username, *a, **kw):
+                err = _sys2.exc_info()[1]
+                if err is not None and not credenziali_rifiutate(err):
+                    print("ICLOUDDR: password non cancellata: Apple non l'ha rifiutata (" + type(err).__name__ + ")",
+                          file=_sys2.stderr, flush=True)
+                    return None
+                return utils.delete_password_in_keyring(username, *a, **kw)
+
+        m.ICloudPyService = ICloudPyService
+        m.utils = _Utils()
+
+    def _wrap_sync(m):
+        if hasattr(m, "_handle_auth_transport_error"):
+            orig_h = m._handle_auth_transport_error
+
+            def _handle_auth_transport_error(config, username, sync_state, error, *a, **kw):
+                if not errore_servizio(error):
+                    return orig_h(config, username, sync_state, error, *a, **kw)
+                st = accesso_segna(error)
+                old = getattr(m, "_AUTH_BACKOFF_FLOOR_SEC", ACCESSO_MIN_S)
+                m._AUTH_BACKOFF_FLOOR_SEC = max(old, accesso_attesa(st["tentativi"]))
+                try:
+                    return orig_h(config, username, sync_state, error, *a, **kw)
+                finally:
+                    m._AUTH_BACKOFF_FLOOR_SEC = old
+
+            m._handle_auth_transport_error = _handle_auth_transport_error
+        if hasattr(m, "_authenticate_and_get_api"):
+            orig_a = m._authenticate_and_get_api
+
+            def _authenticate_and_get_api(*a, **kw):
+                api = orig_a(*a, **kw)
+                accesso_pulisci()   # Apple ha risposto: accesso riuscito o codice richiesto
+                return api
+
+            m._authenticate_and_get_api = _authenticate_and_get_api
+
+    _WRAP2 = {"icloudpy.cmdline": _wrap_cmdline, "src.sync": _wrap_sync}
+
+    class _AccessoFinder(_iabc2.MetaPathFinder):
+        _iclouddr = True
+
+        def find_spec(self, name, path=None, target=None):
+            if name not in _WRAP2:
+                return None
+            spec = None
+            for f in _sys2.meta_path:
+                if not getattr(f, "_iclouddr", False) and hasattr(f, "find_spec"):
+                    spec = f.find_spec(name, path, target)
+                    if spec:
+                        break
+            if not spec or not spec.loader:
+                return None
+            orig_exec = spec.loader.exec_module
+
+            def exec_module(module, _o=orig_exec, _n=name):
+                _o(module)
+                try:
+                    _WRAP2[_n](module)
+                except Exception:
+                    pass
+
+            spec.loader.exec_module = exec_module
+            return spec
+
+    _sys2.meta_path.insert(0, _AccessoFinder())
+except Exception:   # non deve mai impedire l'avvio di iclouddr
+    pass

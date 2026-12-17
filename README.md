@@ -156,6 +156,22 @@ con la sessione scaduta non si riprova finché la sessione non cambia (di essa `
 `sessione`): il rinnovo da iCloud Control la cambia e il giro riparte da solo. «Sincronizza» (`/config/pim-run-now`) fa sempre
 ripartire tutto.
 
+## Apple che rifiuta il servizio: la password resta (0.4.7)
+
+Se Apple risponde con un errore di servizio quando il container prova ad accedere (503 «Service Temporarily Unavailable»
+all'avvio dell'accesso SRP, ma anche 409, 421, 429, 450 o un altro 5xx), non è un problema di password:
+- la CLI `icloud --username` (usata da iCloud Control per il rinnovo) **non cancella la password** dal portachiavi, scrive
+  «ICLOUDDR: Apple al momento rifiuta l'accesso … riprova più tardi» ed esce con **75** invece di dire «Bad username or
+  password» e fermarsi sul prompt della password. La password si cancella solo se Apple rifiuta davvero le credenziali
+  («Invalid email/password combination.» con 401/403);
+- nel giro di sincronizzazione l'attesa prima del nuovo tentativo raddoppia: 30 minuti, 1, 2, 4 ore, poi una volta ogni
+  6 ore (`ICLOUDDR_ACCESSO_MAX_S`), anche dopo un riavvio del container;
+- lo stato sta in `/config/accesso-apple.json` (`dal`, `ultimo`, `tentativi`, `prossimo`, `codice`, `errore`) e sparisce
+  appena Apple risponde di nuovo; iCloud Control ≥ 3.57.0 lo mostra nella scheda della persona.
+
+Tutto sta in `sitecustomize.py`, che avvolge `icloudpy.cmdline` e `src.sync` quando vengono importati: il codice di
+mandarons/icloud-drive e di icloudpy non cambia.
+
 ## Avvio senza chown dei mount (0.2.11)
 
 L'avvio originale fa `chown -R abc:abc /icloud` quando la cartella `/icloud` del container non è di abc, cioè ogni volta
@@ -186,6 +202,7 @@ impostare qui.
 | `PIM_DAV_INTERVAL` | `3600` | Calendari (1 ora) |
 | `PIM_CONTACTS_INTERVAL` | `86400` | Contatti (24 ore, separati dai calendari dalla 0.2.10) |
 | `PIM_SPACE_INTERVAL` | `21600` | Spazio occupato di Google, OneDrive e IMAP (6 ore, dalla 0.4.6) |
+| `ICLOUDDR_ACCESSO_MAX_S` | `21600` | Attesa massima fra due accessi quando Apple rifiuta il servizio (6 ore, dalla 0.4.7) |
 | `PIM_START_DELAY` | `120` | Attesa dopo l'avvio, per lasciare partire prima iclouddr |
 
 ## Aggiornamenti di mandarons/icloud-drive

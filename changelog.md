@@ -4,6 +4,27 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-17
+- **0.4.7: un 503 di Apple non cancella più la password e i tentativi si diradano.** Simone: «sto rinnovando il codice icloud
+  di Sofia ma non arriva il codice», «sistema iclouddr e icloud control». Dal 16/12 07:45 Apple risponde 503 («Service
+  Temporarily Unavailable») all'avvio dell'accesso SRP di Sofia: 52 «Sign-in failed and will be retried», uno ogni 30 minuti
+  (gli altri tre entrano dallo stesso IP). Il rinnovo da iCloud Control delle 09:12 ha preso di nuovo il 503; icloudpy lo
+  trasforma in `ICloudPyFailedLoginException` e la sua CLI (`icloudpy/cmdline.py`) ha cancellato la password dal portachiavi,
+  scritto «Bad username or password» ed è rimasta sul prompt «Enter iCloud password»: Apple non poteva mandare nessun codice.
+  `sitecustomize.py` (nuovo blocco 0.4.7, resiste agli aggiornamenti di icloudpy perché non ne tocca i file):
+  - `icloudpy.cmdline`: `ICloudPyService` avvolto; con un errore di servizio (`errore_servizio`: 5xx, 409/421/429/450 o
+    nessun codice, mai «Invalid email/password» con 401/403) scrive «ICLOUDDR: Apple al momento rifiuta l'accesso … la
+    password salvata resta com'è» ed esce con 75, senza riprovare né toccare il portachiavi; `utils.delete_password_in_keyring`
+    cancella solo con un rifiuto vero delle credenziali (`credenziali_rifiutate`);
+  - `src.sync`: `_handle_auth_transport_error` con un errore di servizio alza l'attesa minima a 30 min, 1, 2, 4 h, poi 6 h
+    (`ICLOUDDR_ACCESSO_MAX_S`); `_authenticate_and_get_api` riuscito toglie lo stato;
+  - stato in `/config/accesso-apple.json` (dal, ultimo, tentativi, prossimo, codice, errore), conservato fra i riavvii.
+  Prove: `tests/test_accesso.py` (nuovo): classificazione degli errori con eccezioni sintetiche, attesa che raddoppia, stato che
+  si accumula e si pulisce, attesa nel giro e ripristino, e nell'immagine la CLI vera di icloudpy con un 503 finto su ogni
+  richiesta e un portachiavi temporaneo: esce con 75, la password resta, nessun prompt. Controprova: la stessa prova senza il
+  blocco cancella la password e chiede «Enter iCloud password». 85 prove OK (3 saltate) nell'immagine 0.4.6. README: sezione
+  «Apple che rifiuta il servizio: la password resta (0.4.7)» e variabile `ICLOUDDR_ACCESSO_MAX_S`.
+
 ## 2026-12-16
 - **Produzione: `Documents/Codex` ignorata nel Drive di Simone** (Simone: «Sì, escludila»). Il giro di iclouddr-sdimambro
   iniziato alle 10:34 durava ancora alle 15:28 perché scaricava, un file alla volta, gli ambienti Python creati da Codex dentro
