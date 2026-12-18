@@ -4,6 +4,47 @@ Una voce per ogni modifica, la più recente in alto, raggruppate per giorno. Ser
 senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, perché, dove, come è stato provato).
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
+## 2026-12-18
+- **0.4.10: posta più veloce, con una sola lettura dello stato del server e mbsync solo dove serve.** Richiesta di Simone:
+  «ottimizza le query all'interno di icloud control e iclouddr». Misure di partenza: il passo «posta» di Simone durava 75-99 s
+  ogni ~16 minuti (112 cartelle, 68.169 messaggi). 31 s se ne andavano negli STATUS fatti uno per cartella dopo mbsync, e
+  mbsync girava su tutte le cartelle anche senza novità. Ogni giro faceva tre accessi IMAP: LIST, mbsync e STATUS.
+  Ora `imap_stato()` apre UNA sessione e legge cartelle e conteggi:
+  - con LIST-STATUS (RFC 5819) basta un comando;
+  - con HIGHESTMODSEQ (CONDSTORE, RFC 7162) si vede anche un messaggio letto o spostato.
+
+  Lo stato letto prima di mbsync si confronta con quello dell'ultimo giro riuscito (`/config/pim-state/<id>/posta-stato.json`):
+  - nessuna cartella cambiata: mbsync non parte e i conteggi per iCloud Control sono quelli appena letti;
+  - alcune cartelle cambiate: mbsync gira solo su quelle (righe `Patterns`; le esclusioni restano);
+  - giro completo su tutte le cartelle in questi casi:
+    - al primo giro;
+    - se un conteggio manca;
+    - se il server non dà HIGHESTMODSEQ;
+    - comunque ogni 6 ore (`PIM_POSTA_COMPLETA_S`).
+
+  Un errore di mbsync non sposta la base, quindi al giro dopo le cartelle si riprovano. Senza LIST-STATUS si fa uno STATUS
+  per cartella; senza CONDSTORE mbsync gira su tutto, come prima. Gmail continua a usare solo «Tutti i messaggi» (nome
+  grezzo dal flag \All). Formato di `inventario/posta-<id>.json` invariato; il risultato del passo ha in più
+  `"mbsync": "nessuna" | "<n>" | "tutte"`. Codice: tolti `_imap_folders` e `_gmail_all_mail` (due accessi IMAP in più),
+  `server_counts()` resta come involucro.
+
+  File: `pim/accounts_sync.py`, `tests/test_posta_stato.py` (10 prove nuove con server IMAP e mbsync finti).
+
+  Prove:
+  - 102 nell'immagine 0.4.9 (3 saltate);
+  - **prova vera in sola lettura** sui 4 container: copia del modulo nuovo in /tmp, solo LIST/STATUS, nessun mbsync, nessuno
+    stato scritto:
+
+    | Persona | Cartelle | Messaggi | Lettura |
+    |---|---|---|---|
+    | Simone | 112 | 68.169 | 1,4-1,7 s (prima ~31 s) |
+    | Daniela | 7 | 3.204 | 0,9 s |
+    | Sofia | 13 | 2.845 | 1,1-2,1 s |
+    | Maria | 8 | 298 | 1,1 s |
+
+    In tutti e quattro LIST-STATUS e HIGHESTMODSEQ ci sono, i conteggi sono identici all'inventario attuale e due letture di
+    fila danno «nessuna cartella cambiata». Quindi un giro senza posta nuova passa da 75-99 s a ~1,5 s per Simone.
+
 ## 2026-12-17
 - **0.4.9: accesso Apple di nuovo possibile (X-Apple-Frame-Id).** Il 503 di Sofia dal 16/12 non era Apple «occupata»:
   dall'11/12/2026 Apple risponde 503 a `POST idmsa.apple.com/appleauth/auth/signin/init` se manca l'intestazione

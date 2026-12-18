@@ -11,7 +11,7 @@ una cartella per calendario), Contatti/ (un .vcf per contatto). Le password vann
 - Calendario e contatti: vdirsyncer, server in sola lettura (read_only), «a wins»: segue il server.
 - Calendari con link ICS (Gmail «indirizzo segreto in formato iCal», Outlook «pubblica calendario»): scaricati così come sono.
 """
-import imaplib, json, os, re, shutil, subprocess, tempfile, urllib.request
+import imaplib, json, os, re, shutil, subprocess, tempfile, time, urllib.request
 
 ACCOUNTS = os.environ.get("PIM_ACCOUNTS", "/config/pim-accounts.json")
 STATE = os.environ.get("PIM_STATE", "/config/pim-state")
@@ -147,75 +147,96 @@ def _list_names(data):
     return out
 
 
-def server_counts(host, port, user, pw, only=None):
-    """0.3.0, per il Confronto di iCloud Control: quanti messaggi ha ogni cartella SUL SERVER adesso
-    ({cartella: {"messaggi": n, "uidvalidity": v}}), con IMAP STATUS in sola lettura. only = nomi (con «/») da contare;
-    None = tutte le cartelle selezionabili. Una cartella che non risponde manca dal risultato e «completo» è False."""
-    m, res, complete = None, {}, True
-    try:
-        m = imaplib.IMAP4_SSL(host, port, timeout=60)
-        m.login(user, pw)
-        typ, data = m.list()
-        if typ != "OK":
-            return {"completo": False, "cartelle": {}}
-        for name, rawname, flags in _list_names(data):
-            if "\\Noselect" in flags or "\\NonExistent" in flags or (only is not None and name not in only):
-                continue
-            q = '"' + rawname.replace("\\", "\\\\").replace('"', '\\"') + '"'
-            try:
-                typ, st = m.status(q, "(MESSAGES UIDVALIDITY)")
-                txt = (st[0] or b"").decode("utf-8", "replace") if typ == "OK" and st else ""
-                mm = re.search(r"MESSAGES (\d+)", txt); uv = re.search(r"UIDVALIDITY (\d+)", txt)
-                if not mm:
-                    complete = False; continue
-                res[name] = {"messaggi": int(mm.group(1)), "uidvalidity": int(uv.group(1)) if uv else None}
-            except Exception:
-                complete = False
-        return {"completo": complete, "cartelle": res}
-    except Exception as e:
-        return {"completo": False, "cartelle": res, "errore": f"{type(e).__name__}: {str(e)[:200]}"}
-    finally:
-        try:
-            if m is not None:
-                m.logout()
-        except Exception:
-            pass
+# 0.4.10: una sola sessione IMAP dice cartelle, conteggi e se qualcosa è cambiato. Prima ogni giro della posta faceva tre
+# accessi (LIST per l'elenco, mbsync, poi uno STATUS per cartella): con le 112 cartelle di Simone gli STATUS da soli
+# costavano 31 s. Con LIST-STATUS (RFC 5819, iCloud e altri) tutti i conteggi arrivano in un comando (0,9 s); con
+# HIGHESTMODSEQ (CONDSTORE, RFC 7162) si vede anche un messaggio letto o spostato, quindi mbsync gira solo sulle cartelle
+# cambiate. Senza queste estensioni: STATUS per cartella e mbsync su tutto, come prima.
+STATUS_ITEMS = "MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ"
+GIRO_COMPLETO_S = int(os.environ.get("PIM_POSTA_COMPLETA_S", str(6 * 3600)))   # mbsync su tutte le cartelle almeno ogni 6 ore
 
 
-def _imap_folders(host, port, user, pw):
-    """Cartelle che il server ha ADESSO, con «/» come separatore (come le vede mbsync). None se l'elenco non riesce.
-    0.2.13: mbsync con Patterns * prende anche le cartelle che esistono solo nella copia locale; se una cartella viene
-    spostata o cancellata su iCloud (24/11/2026: una sottocartella spostata sotto un'altra), con
-    Remove None mbsync si ferma con «far side box … cannot be opened anymore» a ogni giro e la posta non si aggiorna più.
-    Con l'elenco esplicito delle cartelle del server la vecchia copia locale resta com'è (archivio) e il giro continua."""
+def _status_attrs(txt):
+    """«MESSAGES 149 UIDNEXT 150 …» → {"messaggi", "uidnext", "uidvalidity", "modseq"} (None per ciò che manca)."""
+    def num(k):
+        m = re.search(k + r" (\d+)", txt)
+        return int(m.group(1)) if m else None
+    return {"messaggi": num("MESSAGES"), "uidnext": num("UIDNEXT"), "uidvalidity": num("UIDVALIDITY"), "modseq": num("HIGHESTMODSEQ")}
+
+
+def _status_lines(data):
+    """Risposte non etichettate STATUS → {nome grezzo: testo degli attributi}. Un nome come letterale arriva da imaplib come
+    (b'{n}', b'nome') con gli attributi nel pezzo successivo."""
+    out, pending = {}, None
+    for raw in data or []:
+        if raw is None:
+            continue
+        if isinstance(raw, tuple):
+            pending = raw[1].decode("utf-8", "replace")
+            continue
+        t = raw.decode("utf-8", "replace")
+        if pending is not None:
+            m = re.search(r"\(([^)]*)\)", t)
+            if m:
+                out[pending] = m.group(1)
+            pending = None
+            continue
+        m = re.match(r'^(?P<n>"(?:[^"\\]|\\.)*"|\S+)\s+\((?P<a>[^)]*)\)\s*$', t)
+        if m:
+            n = m.group("n")
+            n = re.sub(r'\\(.)', r'\1', n[1:-1]) if n.startswith('"') else n
+            out[n] = m.group("a")
+    return out
+
+
+def imap_stato(host, port, user, pw, only=None, solo_tutti=False):
+    """Stato del server in UNA sessione: {"cartelle": [nomi con «/»], "stati": {nome: attributi}, "completo": bool,
+    "list_status": bool, "tutti": nome della cartella Gmail con \\All o None}. only = nomi da contare (Gmail: solo «Tutti i
+    messaggi»). None se l'elenco delle cartelle non arriva."""
     m = imaplib.IMAP4_SSL(host, port, timeout=60)
     try:
         m.login(user, pw)
-        typ, data = m.list()
-        if typ != "OK":
-            return None
-        out, i = [], 0
-        while i < len(data or []):
-            raw = data[i]
-            if isinstance(raw, tuple):   # nome come letterale IMAP: (intestazione, nome)
-                head, name = raw[0].decode("utf-8", "replace"), raw[1].decode("utf-8", "replace")
-            elif raw is None:
-                i += 1; continue
+        caps = " ".join(m.capabilities or ())
+        ls = "LIST-STATUS" in caps
+        items = STATUS_ITEMS if "CONDSTORE" in caps else "MESSAGES UIDNEXT UIDVALIDITY"
+        if ls:
+            typ, data = m._simple_command("LIST", '""', '"*"', "RETURN", f"(STATUS ({items}))")
+            if typ != "OK":
+                ls = False
             else:
-                head = raw.decode("utf-8", "replace"); name = None
-            mm = re.match(r'\((?P<f>[^)]*)\)\s+(?P<d>"(?:[^"\\]|\\.)*"|NIL)\s*(?P<n>.*)$', head)
-            if not mm:
-                i += 1; continue
-            if name is None:
-                n = mm.group("n").strip()
-                name = re.sub(r'\\(.)', r'\1', n[1:-1]) if n.startswith('"') and n.endswith('"') else n
-            delim = mm.group("d").strip('"').replace("\\\\", "\\") if mm.group("d") != "NIL" else ""
-            name = _mutf7(name)
-            if delim and delim != "/":
-                name = name.replace(delim, "/")
-            out.append(name)
-            i += 1
-        return out or None
+                _t, data = m._untagged_response(typ, data, "LIST")
+                _t, st = m._untagged_response(typ, [None], "STATUS")
+                stat = _status_lines(st)
+        if not ls:
+            typ, data = m.list()
+            if typ != "OK":
+                return None
+            stat = {}
+        names = _list_names(data)
+        if not names:
+            return None
+        out = {"cartelle": [n for n, _r, _f in names], "stati": {}, "completo": True, "list_status": ls,
+               "tutti": next((n for n, _r, f in names if "\\All" in f), None),
+               "tutti_raw": next((r for _n, r, f in names if "\\All" in f), None)}
+        for name, rawname, flags in names:
+            if "\\Noselect" in flags or "\\NonExistent" in flags or (only is not None and name not in only):
+                continue
+            if solo_tutti and "\\All" not in flags:   # Gmail: si scarica e si conta solo «Tutti i messaggi»
+                continue
+            txt = stat.get(rawname)
+            if txt is None:   # senza LIST-STATUS, o cartella che non ha risposto nel LIST: STATUS di quella sola
+                q = '"' + rawname.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                try:
+                    typ, r = m.status(q, f"({items})")
+                    txt = (r[0] or b"").decode("utf-8", "replace") if typ == "OK" and r and isinstance(r[0], bytes) else ""
+                except Exception:
+                    txt = ""
+            a = _status_attrs(txt)
+            if a["messaggi"] is None:
+                out["completo"] = False
+                continue
+            out["stati"][name] = a
+        return out
     except Exception:
         return None
     finally:
@@ -225,22 +246,53 @@ def _imap_folders(host, port, user, pw):
             pass
 
 
-def _gmail_all_mail(host, port, user, pw):
-    """Nome (localizzato) della cartella Gmail con il flag \\All, es. «[Gmail]/Tutti i messaggi»."""
-    m = imaplib.IMAP4_SSL(host, port, timeout=60)
+def server_counts(host, port, user, pw, only=None):
+    """0.3.0, per il Confronto di iCloud Control: quanti messaggi ha ogni cartella SUL SERVER adesso
+    ({"completo": bool, "cartelle": {cartella: {"messaggi": n, "uidvalidity": v}}}), in sola lettura."""
+    st = imap_stato(host, port, user, pw, only)
+    if st is None:
+        return {"completo": False, "cartelle": {}, "errore": "elenco delle cartelle non letto"}
+    return _counts(st)
+
+
+def _counts(st):
+    return {"completo": st["completo"], "cartelle": {n: {"messaggi": a["messaggi"], "uidvalidity": a["uidvalidity"]} for n, a in st["stati"].items()}}
+
+
+def cartelle_cambiate(prima, ora):
+    """Cartelle (con stato letto) da passare a mbsync: nuove, o con un conteggio, UIDNEXT, UIDVALIDITY o HIGHESTMODSEQ diverso
+    dall'ultimo giro riuscito. None = serve il giro su tutte (manca HIGHESTMODSEQ: un messaggio letto non si vedrebbe)."""
+    cambiate = []
+    for n, a in ora["stati"].items():
+        if a.get("modseq") is None:
+            return None
+        if (prima or {}).get(n) != a:
+            cambiate.append(n)
+    return cambiate
+
+
+def _stato_path(acc):
+    return os.path.join(STATE, acc["id"], "posta-stato.json")
+
+
+def _stato_load(acc):
     try:
-        m.login(user, pw)
-        typ, data = m.list()
-        for raw in data or []:
-            line = raw.decode("utf-8", "replace")
-            if "\\All" in line:
-                return re.search(r'"([^"]+)"\s*$', line).group(1) if re.search(r'"([^"]+)"\s*$', line) else line.rsplit(" ", 1)[-1]
-    finally:
-        try:
-            m.logout()
-        except Exception:
-            pass
-    return None
+        with open(_stato_path(acc)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _stato_save(acc, d):
+    p = _stato_path(acc)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".tmp", "w") as f:
+        json.dump(d, f)
+    os.replace(p + ".tmp", p)
+
+
+def _q(x):
+    return '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def sync_mail(acc, base, log):
@@ -254,18 +306,25 @@ def sync_mail(acc, base, log):
     tmp = tempfile.mkdtemp(prefix="pim-mail-")
     try:
         pw = _secret_file(acc["password"], tmp)
+        gmail = acc["type"] == "gmail"
+        # 0.4.10: una sessione IMAP prima di mbsync dice cartelle, conteggi e cosa è cambiato dall'ultimo giro riuscito
+        st = imap_stato(host, port, acc["email"], acc["password"], solo_tutti=gmail)
+        prev = _stato_load(acc)
         patterns = "*"
-        if acc["type"] == "gmail":
-            allm = _gmail_all_mail(host, port, acc["email"], acc["password"])
+        if gmail:
+            allm = (st or {}).get("tutti_raw")
             if not allm:
                 raise RuntimeError("cartella «Tutti i messaggi» di Gmail non trovata (IMAP attivo?)")
             patterns = f'"{allm}"'
-        else:
-            far = _imap_folders(host, port, acc["email"], acc["password"])
-            if far:   # solo le cartelle che il server ha adesso (0.2.13); se l'elenco non riesce resta «*»
-                # una riga «Patterns» per cartella: mbsync legge righe di lunghezza limitata (102 cartelle su una riga
-                # spezzavano la configurazione) e somma le righe Patterns nell'ordine in cui le trova
-                patterns = "\nPatterns ".join('"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"' for x in far)
+        elif st:   # solo le cartelle che il server ha adesso (0.2.13); se l'elenco non riesce resta «*»
+            # una riga «Patterns» per cartella: mbsync legge righe di lunghezza limitata (102 cartelle su una riga
+            # spezzavano la configurazione) e somma le righe Patterns nell'ordine in cui le trova
+            patterns = "\nPatterns ".join(_q(x) for x in st["cartelle"])
+        completo_dovuto = (not st or not st["completo"] or not prev.get("stati")
+                           or time.time() - (prev.get("completo_ts") or 0) >= GIRO_COMPLETO_S)
+        cambiate = None if completo_dovuto else cartelle_cambiate(prev["stati"], st)
+        if cambiate is not None and not gmail and cambiate:
+            patterns = "\nPatterns ".join(_q(x) for x in cambiate)   # mbsync solo dove il server è cambiato
         excl = "".join(f'Patterns !"{x}"\n' for x in acc.get("exclude", []) if x)   # esclusioni dopo: vince l'ultima riga che corrisponde
         state = os.path.join(STATE, acc["id"], "mbsync")
         os.makedirs(state, exist_ok=True)
@@ -300,14 +359,23 @@ SyncState "{state}/"
 CopyArrivalDate yes
 """)
         os.chmod(cfg, 0o600)
-        rc, out = _run(["mbsync", "-c", cfg, "-a"], timeout=6 * 3600)
-        if rc != 0:
-            raise RuntimeError("mbsync: " + " ".join(out.strip().splitlines()[-3:])[:300])
+        if cambiate == []:
+            fatto = "nessuna"   # niente di nuovo sul server: mbsync non serve, i conteggi sono quelli appena letti
+            sc = _counts(st)
+        else:
+            rc, out = _run(["mbsync", "-c", cfg, "-a"], timeout=6 * 3600)
+            if rc != 0:
+                raise RuntimeError("mbsync: " + " ".join(out.strip().splitlines()[-3:])[:300])
+            fatto = "tutte" if cambiate is None else str(len(cambiate))
+            # 0.3.0: quanti messaggi ha il server per cartella, DOPO il giro, per il Confronto di iCloud Control. Le
+            # cartelle escluse (Junk…) si contano lo stesso: il Confronto le mostra come «escluse», non come mancanti.
+            dopo = imap_stato(host, port, acc["email"], acc["password"], solo_tutti=gmail)
+            sc = _counts(dopo) if dopo else {"completo": False, "cartelle": {}, "errore": "elenco delle cartelle non letto"}
+        if st:   # base del prossimo confronto: lo stato PRIMA del giro (ciò che arriva durante mbsync si prende al giro dopo)
+            _stato_save(acc, {"stati": st["stati"], "when": time.time(),
+                              "completo_ts": time.time() if cambiate is None and st["completo"] else prev.get("completo_ts")})
         n = sum(len(fs) for _, _, fs in os.walk(dest) if fs) if os.path.isdir(dest) else 0
-        # 0.3.0: quanti messaggi ha il server per cartella (STATUS, sola lettura), per il Confronto di iCloud Control.
-        # Le cartelle escluse (Junk…) si contano lo stesso: il Confronto le mostra come «escluse», non come mancanti.
-        sc = server_counts(host, port, acc["email"], acc["password"], only={_mutf7(allm.strip(chr(34)))} if acc["type"] == "gmail" else None)
-        sc["when"] = __import__("time").time()
+        sc["when"] = time.time()
         try:
             inv = os.path.join(os.path.dirname(STATE.rstrip("/")), "inventario")
             os.makedirs(inv, exist_ok=True)
@@ -316,7 +384,8 @@ CopyArrivalDate yes
             os.replace(os.path.join(inv, f"posta-{acc['id']}.json.tmp"), os.path.join(inv, f"posta-{acc['id']}.json"))
         except OSError:
             pass
-        return {"messaggi": n, "server": sum(v["messaggi"] for v in sc["cartelle"].values()), "server_completo": sc["completo"]}
+        return {"messaggi": n, "server": sum(v["messaggi"] for v in sc["cartelle"].values()), "server_completo": sc["completo"],
+                "mbsync": fatto}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
