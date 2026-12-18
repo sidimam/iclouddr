@@ -5,6 +5,22 @@ senza rileggere le conversazioni: ogni commit aggiunge qui la sua voce (cosa, pe
 Le voci fino al 16/11/2026 sono ricostruite dalla storia git (messaggio del commit e hash).
 
 ## 2026-12-18
+- **Pubblicata la 0.4.10** (Simone: «Sì, pubblica»). Codice nel commit `b05e03d`, tag v0.4.10; immagine
+  `ghcr.io/sidimam/iclouddr:0.4.10` di GitHub Actions. Controllo 2FA a 0 sui 4 container, poi i 4 template sono passati da
+  `:0.4.9` a `:0.4.10` (backup `.bak-20261218-0.4.10`, tolti i `.bak` 0.4.8) e i container sono stati aggiornati con
+  `update_container` alle 08:58. Tutti `running` sulla revisione `b05e03d`.
+
+  Giri della posta in produzione (tempo del passo «posta»):
+
+  | Persona | Ultimo giro 0.4.9 | 1° giro 0.4.10 (09:00, mbsync su tutte) | 2° giro 0.4.10 (09:16) |
+  |---|---|---|---|
+  | Simone | 96 s | 71 s | 10 s (`"mbsync": "2"`, solo le 2 cartelle cambiate) |
+  | Daniela | 11 s | 8 s | 2 s (`"nessuna"`) |
+  | Sofia | 11 s | 10 s | 1 s (`"nessuna"`) |
+  | Maria | 8 s | 6 s | 1 s (`"nessuna"`) |
+
+  Nessun errore. Punteggio di sicurezza degli iclouddr in iCloud Control: 100. Documenti: README (paragrafo «Posta» e
+  `PIM_POSTA_COMPLETA_S`); wiki: Mail-calendars-and-contacts, Configuration, Changelog.
 - **0.4.10: posta più veloce, con una sola lettura dello stato del server e mbsync solo dove serve.** Richiesta di Simone:
   «ottimizza le query all'interno di icloud control e iclouddr». Misure di partenza: il passo «posta» di Simone durava 75-99 s
   ogni ~16 minuti (112 cartelle, 68.169 messaggi). 31 s se ne andavano negli STATUS fatti uno per cartella dopo mbsync, e

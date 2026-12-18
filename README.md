@@ -111,8 +111,14 @@ Sicurezze: se iCloud risponde senza nessuna nota o nessuna lista mentre il NAS n
 (`ElencoSospetto`) e la copia resta com'è; se vdirsyncer fallisce non si conclude nulla; l'istantanea si toglie sempre.
 `pim-status.json` ha `da_parte` con il conteggio per ambito.
 
-**Posta.** Alla fine di ogni giro `sync_mail` conta i messaggi di ogni cartella sul server (IMAP `STATUS`, senza scaricare
-niente) e scrive `/config/inventario/posta-<account>.json` (`completo`, `cartelle` con `messaggi` e `uidvalidity`). iCloud
+**Posta.** Dalla 0.4.10, prima di mbsync, una sola sessione IMAP legge cartelle e conteggi con `LIST-STATUS`: un comando,
+invece di uno `STATUS` per cartella. Legge anche `HIGHESTMODSEQ` (CONDSTORE).
+- Se niente è cambiato dall'ultimo giro riuscito (`/config/pim-state/<account>/posta-stato.json`), mbsync non parte.
+- Altrimenti gira solo sulle cartelle cambiate.
+- Gira su tutte al primo giro, senza `HIGHESTMODSEQ` e comunque ogni `PIM_POSTA_COMPLETA_S` (6 ore).
+
+`pim-status.json` dice `"mbsync": "nessuna" | "<n>" | "tutte"`. Con i conteggi del server (senza scaricare niente) `sync_mail`
+scrive `/config/inventario/posta-<account>.json` (`completo`, `cartelle` con `messaggi` e `uidvalidity`). iCloud
 Control lo confronta con la copia Maildir: un messaggio cancellato dal server ha già il flag `T` (mbsync con `Expunge None`),
 una cartella che il server non ha più va confermata da due conteggi completi di fila.
 
@@ -199,6 +205,7 @@ impostare qui.
 | `PIM_DEST` | `/icloud/pim` | Dove scrivere |
 | `PIM_INTERVAL` | `86400` | Secondi fra un giro e l'altro di note e promemoria (24 ore dalla 0.2.10; prima 6 ore) |
 | `PIM_MAIL_INTERVAL` | `900` | Posta degli account collegati (15 minuti) |
+| `PIM_POSTA_COMPLETA_S` | `21600` | mbsync su tutte le cartelle almeno ogni 6 ore; in mezzo solo su quelle cambiate (0.4.10) |
 | `PIM_DAV_INTERVAL` | `3600` | Calendari (1 ora) |
 | `PIM_CONTACTS_INTERVAL` | `86400` | Contatti (24 ore, separati dai calendari dalla 0.2.10) |
 | `PIM_SPACE_INTERVAL` | `21600` | Spazio occupato di Google, OneDrive e IMAP (6 ore, dalla 0.4.6) |
